@@ -96,6 +96,17 @@ def load_patterns() -> list[dict[str, Any]]:
         patterns.append(data)
     if not patterns:
         raise PatternToolError(f"no {MANIFEST_NAME} files found under {SKILLS_ROOT}")
+    # Check the whole catalog before list/search emits any rows or show picks a source.
+    sources: dict[str, str] = {}
+    for pattern in patterns:
+        pattern_id = pattern.get("id")
+        if not isinstance(pattern_id, str):
+            continue  # validate_pattern reports malformed or missing IDs
+        if pattern_id in sources:
+            raise PatternToolError(
+                f"duplicate pattern id {pattern_id}: {sources[pattern_id]} and {pattern['_manifest_path']}"
+            )
+        sources[pattern_id] = pattern["_manifest_path"]
     return patterns
 
 
