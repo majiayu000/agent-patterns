@@ -1,0 +1,57 @@
+"""Exercise the installed catalog helper with a private, synthetic manifest edit."""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class ManifestFields(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        skills = Path(__file__).resolve().parents[1] / "skills"
+        self.tool = root / "agent-patterns/scripts/pattern_tool.py"
+        self.tool.parent.mkdir(parents=True)
+        shutil.copyfile(skills / "agent-patterns/scripts/pattern_tool.py", self.tool)
+        skill = "skill-lifeguard"
+        self.manifest = root / skill / "references/pattern-manifest.json"
+        self.manifest.parent.mkdir(parents=True)
+        shutil.copyfile(skills / skill / "SKILL.md", root / skill / "SKILL.md")
+        self.valid = json.loads((skills / skill / "references/pattern-manifest.json").read_text(encoding="utf-8"))
+
+    def cli(self, manifest, *args):
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        return subprocess.run([sys.executable, str(self.tool), *args], capture_output=True, text=True)
+
+    def test_schema_invalid_metadata_fails_with_field_name(self):
+        for key, value in (
+            ("tags", "review"), ("tags", ["review", 2]), ("capabilities", []),
+            ("capabilities", None), ("title", ""), ("summary", {}), ("category", 2),
+            ("id", "agent-pattern.no-version"), ("id", ["wrong"]), ("maturity", []),
+            ("risk_level", {}), ("requires_human_gate", 1), ("unlisted", True),
+        ):
+            with self.subTest(field=key, value=value):
+                result = self.cli({**self.valid, key: value}, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(key, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_bad_index_never_produces_a_row_or_traceback(self):
+        for args in (("list",), ("search", "skill"), ("show", "skill-lifeguard.v1")):
+            with self.subTest(command=args):
+                result = self.cli(dict(self.valid, tags=[None]), *args)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("tags", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_valid_search_and_boolean_false(self):
+        manifest = dict(self.valid, tags=["catalog-fixture"], requires_human_gate=False)
+        self.assertEqual(self.cli(manifest, "validate").returncode, 0)
+        result = self.cli(manifest, "search", "catalog-fixture")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(manifest["id"], result.stdout)

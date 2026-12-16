@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
-def load_patterns() -> list[dict[str, Any]]:
+def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
     manifests = sorted(SKILLS_ROOT.glob(f"*/references/{MANIFEST_NAME}"))
     patterns: list[dict[str, Any]] = []
     for path in manifests:
@@ -89,6 +89,14 @@ def load_patterns() -> list[dict[str, Any]]:
             raise PatternToolError(f"{path}: invalid JSON: {exc}") from exc
         if not isinstance(data, dict):
             raise PatternToolError(f"{path}: root must be an object")
+        # Never let on-disk properties collide with the helper's private paths.
+        for key in data:
+            if key.startswith("_"):
+                raise PatternToolError(f"{path}: unexpected manifest field: {key}")
+        if not allow_invalid:
+            errors = validate_manifest_fields(data)
+            if errors:
+                raise PatternToolError(f"{path}: " + "; ".join(errors))
         skill_dir = path.parents[1]
         data["_manifest_path"] = str(path)
         data["_skill_dir"] = str(skill_dir)
@@ -130,7 +138,7 @@ def search_patterns(query: str) -> int:
 
 def validate_patterns() -> int:
     failed = False
-    for pattern in load_patterns():
+    for pattern in load_patterns(allow_invalid=True):
         errors = validate_pattern(pattern)
         path = pattern.get("_manifest_path", pattern.get("id", "<unknown>"))
         if errors:
@@ -162,7 +170,7 @@ def find_pattern(pattern_id: str) -> dict[str, Any]:
     raise PatternToolError(f"pattern not found: {pattern_id}")
 
 
-def validate_pattern(pattern: dict[str, Any]) -> list[str]:
+def validate_manifest_fields(pattern: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     manifest_keys = {key for key in pattern if not key.startswith("_")}
     for field in sorted(REQUIRED_MANIFEST_FIELDS - manifest_keys):
@@ -170,19 +178,41 @@ def validate_pattern(pattern: dict[str, Any]) -> list[str]:
     for field in sorted(FORBIDDEN_MANIFEST_FIELDS & manifest_keys):
         errors.append(f"manifest must not duplicate SKILL.md workflow field: {field}")
 
-    if not str(pattern.get("id", "")).startswith("agent-pattern."):
-        errors.append("id must start with agent-pattern.")
-    if pattern.get("maturity") not in VALID_MATURITY:
-        errors.append(f"maturity must be one of {sorted(VALID_MATURITY)}")
-    if pattern.get("risk_level") not in VALID_RISK_LEVEL:
-        errors.append(f"risk_level must be one of {sorted(VALID_RISK_LEVEL)}")
+    for field in sorted(manifest_keys - REQUIRED_MANIFEST_FIELDS - FORBIDDEN_MANIFEST_FIELDS):
+        errors.append(f"unexpected manifest field: {field}")
+
+    pattern_id = pattern.get("id")
+    if not isinstance(pattern_id, str) or not re.fullmatch(r"agent-pattern\.[a-z0-9_.-]+\.v[0-9]+", pattern_id):
+        errors.append("id must match agent-pattern.<name>.v<number>")
+    skill = pattern.get("skill")
+    if not isinstance(skill, str) or not re.fullmatch(r"[a-z0-9-]+", skill):
+        errors.append("skill must contain only lowercase letters, digits and hyphens")
+    for field in ("title", "summary", "category"):
+        value = pattern.get(field)
+        if not isinstance(value, str) or not value:
+            errors.append(f"{field} must be a non-empty string")
+    for field in ("tags", "capabilities"):
+        value = pattern.get(field)
+        if not isinstance(value, list) or not value or not all(isinstance(item, str) for item in value):
+            errors.append(f"{field} must be a non-empty list of strings")
+    if not isinstance(pattern.get("requires_human_gate"), bool):
+        errors.append("requires_human_gate must be a boolean")
+    for field, allowed in (("maturity", VALID_MATURITY), ("risk_level", VALID_RISK_LEVEL)):
+        value = pattern.get(field)
+        if not isinstance(value, str) or value not in allowed:
+            errors.append(f"{field} must be one of {sorted(allowed)}")
     if pattern.get("source") != "SKILL.md":
         errors.append("source must be SKILL.md")
     if pattern.get("maintained_as") != "skill-first":
         errors.append("maintained_as must be skill-first")
-    if pattern.get("risk_level") in {"high", "critical"} and pattern.get("requires_human_gate") is not True:
+    if pattern.get("risk_level") in ("high", "critical") and pattern.get("requires_human_gate") is not True:
         errors.append("high and critical risk manifests must require a human gate")
 
+    return errors
+
+
+def validate_pattern(pattern: dict[str, Any]) -> list[str]:
+    errors = validate_manifest_fields(pattern)
     skill_dir = Path(pattern.get("_skill_dir", ""))
     skill_path = Path(pattern.get("_skill_path", ""))
     if pattern.get("skill") != skill_dir.name:
