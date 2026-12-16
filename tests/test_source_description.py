@@ -1,0 +1,52 @@
+"""Search and validate the source description without running a workflow."""
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class SourceDescription(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        skills = Path(__file__).resolve().parents[1] / "skills"
+        script = Path("agent-patterns/scripts/pattern_tool.py")
+        self.tool = root / script
+        self.tool.parent.mkdir(parents=True)
+        shutil.copyfile(skills / script, self.tool)
+        name = "ci-failure-diagnosis"
+        manifest = Path(name) / "references/pattern-manifest.json"
+        (root / manifest).parent.mkdir(parents=True)
+        shutil.copyfile(skills / manifest, root / manifest)
+        self.source = root / name / "SKILL.md"
+
+    def cli(self, description, *args):
+        text = ("---\nname: ci-failure-diagnosis\ndescription: " + description
+                + "\n---\n## Workflow\n## Failure Modes\n## Done When\n")
+        self.source.write_text(text, encoding="utf-8")
+        return subprocess.run([sys.executable, str(self.tool), *args], capture_output=True, text=True)
+
+    def test_search_uses_block_text_not_the_yaml_marker(self):
+        for style in (">", "|", ">-", "|+", "> # folded", "|2-", ">+2"):
+            with self.subTest(style=style):
+                result = self.cli(style + "\n  Triage amber\n  tickets: zircon", "search", "amber zircon")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+
+    def test_empty_block_is_not_a_description(self):
+        result = self.cli(">-\n  \nmetadata:\n  description: nested", "validate")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SKILL.md description must not be empty", result.stderr)
+
+    def test_nested_keys_do_not_overwrite_source_fields(self):
+        text = "|-\n  amber\n  name: example\nmetadata:\n  description: zircon"
+        self.assertEqual(self.cli(text, "validate").returncode, 0)
+        self.assertEqual(self.cli(text, "search", "zircon").stdout, "")
+
+    def test_one_line_description_still_matches(self):
+        result = self.cli('"Check: amber"', "search", "amber")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)

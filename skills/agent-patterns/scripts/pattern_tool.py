@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from textwrap import dedent
 from typing import Any
 
 
@@ -242,11 +243,25 @@ def parse_frontmatter(text: str) -> dict[str, str]:
     if not match:
         return {}
     fields: dict[str, str] = {}
-    for line in match.group(1).splitlines():
-        if ":" not in line:
+    # This helper indexes top-level metadata only. Block scalars are normalized
+    # for token search and nonempty checks, not round-tripped as YAML.
+    lines = dedent(match.group(1)).splitlines()
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if ":" not in line or line.startswith((" ", "\t", "#")):
             continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip().strip('"')
+        key, value = (part.strip() for part in line.split(":", 1))
+        if re.fullmatch(r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?", value):
+            parts = []
+            while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):
+                if lines[index].strip():
+                    parts.append(lines[index].strip())
+                index += 1
+            fields[key] = " ".join(parts)
+        else:
+            fields[key] = value.strip('"')
     return fields
 
 
