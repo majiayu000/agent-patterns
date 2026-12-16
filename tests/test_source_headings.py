@@ -1,0 +1,56 @@
+"""Validate the skill's own headings, not examples in a Markdown template."""
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class SourceHeadings(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        skills = Path(__file__).resolve().parents[1] / "skills"
+        script = Path("agent-patterns/scripts/pattern_tool.py")
+        self.tool = root / script
+        self.tool.parent.mkdir(parents=True)
+        shutil.copyfile(skills / script, self.tool)
+        name = "skill-lifeguard"
+        manifest = Path(name) / "references/pattern-manifest.json"
+        (root / manifest).parent.mkdir(parents=True)
+        shutil.copyfile(skills / manifest, root / manifest)
+        self.source = root / name / "SKILL.md"
+        self.original = (skills / name / "SKILL.md").read_text(encoding="utf-8")
+
+    def check(self, text, *args):
+        self.source.write_text(text, encoding="utf-8")
+        return subprocess.run([sys.executable, str(self.tool), *args], capture_output=True, text=True)
+
+    def test_embedded_template_cannot_replace_the_real_done_when(self):
+        # The shipped skill contains both an example and its own qualified heading.
+        text = self.original.replace("## Done When (for this meta-skill itself)", "## Outcomes")
+        self.assertIn("## Done When\n", text)
+        for args in (("validate",), ("show", "skill-lifeguard.v1")):
+            with self.subTest(args=args):
+                result = self.check(text, *args)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("missing required section: ## Done When", result.stderr)
+
+    def test_only_real_level_two_headings_count(self):
+        for example in ("~~~markdown\n## Workflow\n~~~", "````\n```\n## Workflow\n````",
+                        "### Workflow", "    ## Workflow", "See ## Workflow", "## Workflows"):
+            with self.subTest(example=example):
+                text = self.original.replace("## Workflow (When Using This Pattern)", example)
+                result = self.check(text, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("missing required section: ## Workflow", result.stderr)
+
+    def test_qualified_headings_and_fences_with_longer_closers(self):
+        text = self.original.replace("## Workflow (When Using This Pattern)",
+                                     "~~~text\nExample\n~~~~\n  ##   Workflow (details)")
+        inline = self.original.replace("## Failure Modes", "```sample```\n## Failure Modes")
+        for source in (self.original, text, inline):
+            result = self.check(source, "validate")
+            self.assertEqual(result.returncode, 0, result.stderr)
