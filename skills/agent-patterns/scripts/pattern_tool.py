@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from textwrap import dedent
 from typing import Any
 
 
@@ -232,6 +233,29 @@ def validate_pattern(pattern: dict[str, Any]) -> list[str]:
     return errors
 
 
+def skill_section_headings(text: str) -> set[str]:
+    """Collect level-two headings from the body, excluding fenced templates."""
+    frontmatter = re.match(r"^---\n.*?\n---\n", text, re.DOTALL)
+    if frontmatter:
+        text = text[frontmatter.end():]
+    headings: set[str] = set()
+    fence = ""
+    for line in text.splitlines():
+        if fence:
+            closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
+            if closer and closer.group(1).startswith(fence):
+                fence = ""
+            continue
+        opening = re.match(r"^ {0,3}(`{3,}(?!`)(?=[^`]*$)|~{3,})", line)
+        if opening:
+            fence = opening.group(1)
+            continue
+        heading = re.match(r"^ {0,3}##[ \t]+(.+)", line)
+        if heading:
+            headings.add("## " + " ".join(heading.group(1).split()))
+    return headings
+
+
 def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
     errors: list[str] = []
     if not skill_path.exists():
@@ -242,8 +266,9 @@ def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
         errors.append(f"SKILL.md name must be {expected_name}")
     if not frontmatter.get("description"):
         errors.append("SKILL.md description must not be empty")
+    headings = skill_section_headings(text)
     for section in REQUIRED_SKILL_SECTIONS:
-        if section not in text:
+        if not any(title == section or title.startswith(section + " ") for title in headings):
             errors.append(f"SKILL.md missing required section: {section}")
     return errors
 
@@ -259,11 +284,25 @@ def parse_frontmatter(text: str) -> dict[str, str]:
     if not match:
         return {}
     fields: dict[str, str] = {}
-    for line in match.group(1).splitlines():
-        if ":" not in line:
+    # This helper indexes top-level metadata only. Block scalars are normalized
+    # for token search and nonempty checks, not round-tripped as YAML.
+    lines = dedent(match.group(1)).splitlines()
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if ":" not in line or line.startswith((" ", "\t", "#")):
             continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip().strip('"')
+        key, value = (part.strip() for part in line.split(":", 1))
+        if re.fullmatch(r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?", value):
+            parts = []
+            while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):
+                if lines[index].strip():
+                    parts.append(lines[index].strip())
+                index += 1
+            fields[key] = " ".join(parts)
+        else:
+            fields[key] = value.strip('"')
     return fields
 
 
