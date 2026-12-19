@@ -82,3 +82,16 @@ class SourceDescription(unittest.TestCase):
         result = self.cli("# intentionally empty", "validate")
         self.assertEqual(result.returncode, 1)
         self.assertIn("SKILL.md description must not be empty", result.stderr)
+
+    def test_double_quoted_description_ignores_comment_after_closing_quote(self):
+        description = '"Triage # amber" # zircon'
+        result = self.cli(description, "search", "# amber")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+        self.assertEqual(self.cli(description, "search", "zircon").stdout, "")
+        self.assertEqual(self.cli('"Triage # amber"', "search", "# amber").stdout, result.stdout)
+
+    def test_double_quoted_empty_description_with_comment_is_invalid(self):
+        result = self.cli('"" # intentionally empty', "validate")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SKILL.md description must not be empty", result.stderr)
