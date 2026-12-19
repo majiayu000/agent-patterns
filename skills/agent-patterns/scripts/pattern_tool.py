@@ -303,6 +303,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             fields[key] = " ".join(parts)
         elif quoted := re.fullmatch(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?", value):
             fields[key] = quoted.group(1).replace("''", "'")
+        elif quoted := re.fullmatch(r'"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?', value):
+            fields[key] = quoted.group(1)
         elif value.startswith(('"', "'")):
             fields[key] = value.strip('"')
         else:
