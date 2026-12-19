@@ -233,9 +233,12 @@ def validate_pattern(pattern: dict[str, Any]) -> list[str]:
     return errors
 
 
+_FRONTMATTER = re.compile(r"^---[ \t]*\n(.*?)\n---[ \t]*\n", re.DOTALL)
+
+
 def skill_section_headings(text: str) -> set[str]:
     """Collect level-two headings from the body, excluding fenced templates."""
-    frontmatter = re.match(r"^---\n.*?\n---\n", text, re.DOTALL)
+    frontmatter = _FRONTMATTER.match(text)
     if frontmatter:
         text = text[frontmatter.end():]
     headings: set[str] = set()
@@ -280,7 +283,7 @@ def read_skill_description(skill_path: Path) -> str:
 
 
 def parse_frontmatter(text: str) -> dict[str, str]:
-    match = re.match(r"^---\n(.*?)\n---\n", text, re.DOTALL)
+    match = _FRONTMATTER.match(text)
     if not match:
         return {}
     fields: dict[str, str] = {}
