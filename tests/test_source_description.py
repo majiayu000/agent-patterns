@@ -50,3 +50,12 @@ class SourceDescription(unittest.TestCase):
         result = self.cli('"Check: amber"', "search", "amber")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+
+    def test_search_matches_unicode_case_without_erasing_accents(self):
+        description = '"Straße und CAFÉ"'
+        for query in ("STRASSE café", "straße CAFÉ"):
+            with self.subTest(query=query):
+                result = self.cli(description, "search", query)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+        self.assertEqual(self.cli(description, "search", "cafe").stdout, "")
