@@ -303,8 +303,11 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             fields[key] = " ".join(parts)
         elif quoted := re.fullmatch(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?", value):
             fields[key] = quoted.group(1).replace("''", "'")
-        else:
+        elif value.startswith(('"', "'")):
             fields[key] = value.strip('"')
+        else:
+            # A plain scalar starts a comment only at a separated hash.
+            fields[key] = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0]
     return fields
 
 

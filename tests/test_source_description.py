@@ -71,3 +71,14 @@ class SourceDescription(unittest.TestCase):
         result = self.cli("'' # intentionally empty", "validate")
         self.assertEqual(result.returncode, 1)
         self.assertIn("SKILL.md description must not be empty", result.stderr)
+
+    def test_plain_description_ignores_comment_but_keeps_hash_in_word(self):
+        description = "Check C# tooling # amber"
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", self.cli(description, "search", "C# tooling").stdout)
+        self.assertEqual(self.cli(description, "search", "amber").stdout, "")
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", self.cli('"Check # amber"', "search", "amber").stdout)
+
+    def test_plain_description_with_only_comment_is_empty(self):
+        result = self.cli("# intentionally empty", "validate")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SKILL.md description must not be empty", result.stderr)
