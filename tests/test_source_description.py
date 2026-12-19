@@ -95,3 +95,14 @@ class SourceDescription(unittest.TestCase):
         result = self.cli('"" # intentionally empty', "validate")
         self.assertEqual(result.returncode, 1)
         self.assertIn("SKILL.md description must not be empty", result.stderr)
+
+    def test_frontmatter_delimiters_accept_trailing_horizontal_space(self):
+        source = ("---  \nname: ci-failure-diagnosis\ndescription: Triage amber\n"
+                  "---\t \n## Workflow\n## Failure Modes\n## Done When\n")
+        self.source.write_text(source, encoding="utf-8")
+        for args in (("validate",), ("search", "amber")):
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, str(self.tool), *args],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("agent-pattern.ci-failure-diagnosis.v1" if args[0] == "search" else ": valid", result.stdout)
