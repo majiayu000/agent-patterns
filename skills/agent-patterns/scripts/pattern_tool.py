@@ -126,7 +126,7 @@ def list_patterns() -> int:
 
 
 def search_patterns(query: str) -> int:
-    terms = [term.lower() for term in query.split() if term.strip()]
+    terms = [term.casefold() for term in query.split() if term.strip()]
     if not terms:
         raise PatternToolError("search query must not be empty")
     for pattern in load_patterns():
@@ -142,7 +142,7 @@ def search_patterns(query: str) -> int:
                 " ".join(pattern.get("tags", [])),
                 " ".join(pattern.get("capabilities", [])),
             ]
-        ).lower()
+        ).casefold()
         if all(term in haystack for term in terms):
             print(f"{pattern['id']}\t{pattern['skill']}\t{pattern['summary']}")
     return 0
