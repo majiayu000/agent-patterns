@@ -59,3 +59,15 @@ class SourceDescription(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
         self.assertEqual(self.cli(description, "search", "cafe").stdout, "")
+
+    def test_single_quoted_description_decodes_doubled_apostrophe(self):
+        result = self.cli("'Check operator''s amber ticket' # note", "search", "operator's amber")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+        self.assertEqual(self.cli("'Check operator''s amber ticket' # note", "search", "# note").stdout, "")
+        self.assertEqual(self.cli("Check operator's amber ticket", "search", "operator's amber").stdout, result.stdout)
+
+    def test_single_quoted_empty_description_is_not_valid(self):
+        result = self.cli("'' # intentionally empty", "validate")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SKILL.md description must not be empty", result.stderr)
