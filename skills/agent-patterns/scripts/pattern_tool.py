@@ -84,6 +84,8 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
     manifests = sorted(SKILLS_ROOT.glob(f"*/references/{MANIFEST_NAME}"))
     patterns: list[dict[str, Any]] = []
     for path in manifests:
+        if path.is_dir():
+            raise PatternToolError(f"{path}: manifest path is not a file")
         try:
             # Strip an optional UTF-8 signature before parsing JSON.
             data = json.loads(path.read_text(encoding="utf-8-sig"))
