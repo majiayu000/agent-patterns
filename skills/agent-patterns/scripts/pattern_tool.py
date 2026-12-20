@@ -201,12 +201,12 @@ def validate_manifest_fields(pattern: dict[str, Any]) -> list[str]:
         errors.append("skill must contain only lowercase letters, digits and hyphens")
     for field in ("title", "summary", "category"):
         value = pattern.get(field)
-        if not isinstance(value, str) or not value:
+        if not isinstance(value, str) or not value.strip():
             errors.append(f"{field} must be a non-empty string")
     for field in ("tags", "capabilities"):
         value = pattern.get(field)
-        if not isinstance(value, list) or not value or not all(isinstance(item, str) for item in value):
-            errors.append(f"{field} must be a non-empty list of strings")
+        if not isinstance(value, list) or not value or not all(isinstance(item, str) and item.strip() for item in value):
+            errors.append(f"{field} must be a non-empty list of non-blank strings")
     if not isinstance(pattern.get("requires_human_gate"), bool):
         errors.append("requires_human_gate must be a boolean")
     for field, allowed in (("maturity", VALID_MATURITY), ("risk_level", VALID_RISK_LEVEL)):

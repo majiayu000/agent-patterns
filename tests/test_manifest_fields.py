@@ -40,6 +40,19 @@ class ManifestFields(unittest.TestCase):
                 self.assertIn(key, result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
+    def test_blank_metadata_is_not_valid_catalog_content(self):
+        for key, value in (
+            ("title", "   "), ("summary", "\t "), ("category", "  "),
+            ("tags", ["review", " "]), ("capabilities", [""]),
+        ):
+            with self.subTest(field=key):
+                manifest = {**self.valid, key: value}
+                for command in ("validate", "list"):
+                    result = self.cli(manifest, command)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(key, result.stderr)
+                    self.assertEqual(result.stdout, "")
+
     def test_bad_index_never_produces_a_row_or_traceback(self):
         for args in (("list",), ("search", "skill"), ("show", "skill-lifeguard.v1")):
             with self.subTest(command=args):
