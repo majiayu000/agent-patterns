@@ -79,3 +79,15 @@ class ManifestFields(unittest.TestCase):
                 self.assertEqual(marked.returncode, 0, marked.stderr)
                 self.assertEqual(marked.stdout, plain.stdout)
                 self.assertEqual(marked.stderr, plain.stderr)
+
+    def test_non_utf8_manifest_names_file_without_catalog_output(self):
+        self.manifest.write_bytes(
+            json.dumps(dict(self.valid, title="Résumé"), ensure_ascii=False).encode("latin-1")
+        )
+        for command in ("validate", "list"):
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable, str(self.tool), command], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(f"{self.manifest}: manifest is not valid UTF-8", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
