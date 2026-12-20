@@ -85,7 +85,8 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
     patterns: list[dict[str, Any]] = []
     for path in manifests:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            # Strip an optional UTF-8 signature before parsing JSON.
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError as exc:
             raise PatternToolError(f"{path}: invalid JSON: {exc}") from exc
         if not isinstance(data, dict):
