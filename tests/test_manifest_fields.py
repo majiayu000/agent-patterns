@@ -68,3 +68,14 @@ class ManifestFields(unittest.TestCase):
         result = self.cli(manifest, "search", "catalog-fixture")
         self.assertEqual(result.returncode, 0)
         self.assertIn(manifest["id"], result.stdout)
+
+    def test_utf8_bom_preserves_manifest_catalog_output(self):
+        for command in ("validate", "list"):
+            with self.subTest(command=command):
+                plain = self.cli(self.valid, command)
+                self.assertEqual(plain.returncode, 0, plain.stderr)
+                self.manifest.write_text(json.dumps(self.valid), encoding="utf-8-sig")
+                marked = subprocess.run([sys.executable, str(self.tool), command], capture_output=True, text=True)
+                self.assertEqual(marked.returncode, 0, marked.stderr)
+                self.assertEqual(marked.stdout, plain.stdout)
+                self.assertEqual(marked.stderr, plain.stderr)
