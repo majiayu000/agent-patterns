@@ -142,3 +142,15 @@ class SourceDescription(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("SKILL.md description must not be empty", result.stderr)
         self.assertEqual(self.cli('"  Triage amber  "', "validate").returncode, 0)
+
+    def test_utf8_bom_at_start_of_source_skill_preserves_metadata(self):
+        command = [sys.executable, str(self.tool)]
+        valid = self.cli('"Triage amber"', "validate")
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        plain = subprocess.run(command + ["search", "amber"], capture_output=True, text=True)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", plain.stdout)
+        self.source.write_bytes(b"\xef\xbb\xbf" + self.source.read_bytes())
+        validation = subprocess.run(command + ["validate"], capture_output=True, text=True)
+        self.assertEqual(validation.returncode, 0, validation.stderr)
+        search = subprocess.run(command + ["search", "amber"], capture_output=True, text=True)
+        self.assertEqual((search.returncode, search.stdout), (0, plain.stdout))
