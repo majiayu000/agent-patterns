@@ -134,3 +134,11 @@ class SourceDescription(unittest.TestCase):
         result = subprocess.run(command + ["search", "ci-failure"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+
+    def test_quoted_whitespace_is_not_a_description(self):
+        for value in ('"   "', "'   ' # intentionally blank"):
+            with self.subTest(value=value):
+                result = self.cli(value, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+        self.assertEqual(self.cli('"  Triage amber  "', "validate").returncode, 0)

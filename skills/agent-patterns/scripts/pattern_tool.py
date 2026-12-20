@@ -277,7 +277,7 @@ def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
     frontmatter = parse_frontmatter(text)
     if frontmatter.get("name") != expected_name:
         errors.append(f"SKILL.md name must be {expected_name}")
-    if not frontmatter.get("description"):
+    if not frontmatter.get("description", "").strip():
         errors.append("SKILL.md description must not be empty")
     headings = skill_section_headings(text)
     for section in REQUIRED_SKILL_SECTIONS:
