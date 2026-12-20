@@ -266,7 +266,10 @@ def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
         return [f"missing source skill: {skill_path}"]
     if not skill_path.is_file():
         return [f"source skill must be a file: {skill_path}"]
-    text = skill_path.read_text(encoding="utf-8")
+    try:
+        text = skill_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return [f"source skill is not valid UTF-8: {skill_path}"]
     frontmatter = parse_frontmatter(text)
     if frontmatter.get("name") != expected_name:
         errors.append(f"SKILL.md name must be {expected_name}")
@@ -282,7 +285,11 @@ def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
 def read_skill_description(skill_path: Path) -> str:
     if not skill_path.is_file():
         return ""
-    return parse_frontmatter(skill_path.read_text(encoding="utf-8")).get("description", "")
+    try:
+        text = skill_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return ""
+    return parse_frontmatter(text).get("description", "")
 
 
 def parse_frontmatter(text: str) -> dict[str, str]:

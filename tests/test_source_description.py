@@ -121,3 +121,16 @@ class SourceDescription(unittest.TestCase):
         self.assertEqual(directory.returncode, 0, directory.stderr)
         self.assertIn("agent-pattern.ci-failure-diagnosis.v1", missing.stdout)
         self.assertEqual(directory.stdout, missing.stdout)
+
+    def test_non_utf8_source_reports_encoding_and_keeps_manifest_search(self):
+        self.source.write_bytes(b"Description: caf\xe9\n")
+        command = [sys.executable, str(self.tool)]
+        for args in (["validate"], ["show", "agent-pattern.ci-failure-diagnosis.v1"]):
+            result = subprocess.run(command + args, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("source skill is not valid UTF-8:", result.stderr)
+            self.assertIn(str(self.source), result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+        result = subprocess.run(command + ["search", "ci-failure"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
