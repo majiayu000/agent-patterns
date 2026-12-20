@@ -106,3 +106,18 @@ class SourceDescription(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("agent-pattern.ci-failure-diagnosis.v1" if args[0] == "search" else ": valid", result.stdout)
+
+    def test_source_skill_directory_is_not_read_as_markdown(self):
+        self.source.mkdir()
+        command = [sys.executable, str(self.tool)]
+        result = subprocess.run(command + ["validate"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("source skill must be a file:", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.source.rmdir()
+        missing = subprocess.run(command + ["search", "ci-failure"], capture_output=True, text=True)
+        self.source.mkdir()
+        directory = subprocess.run(command + ["search", "ci-failure"], capture_output=True, text=True)
+        self.assertEqual(directory.returncode, 0, directory.stderr)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", missing.stdout)
+        self.assertEqual(directory.stdout, missing.stdout)
