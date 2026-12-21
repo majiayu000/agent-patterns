@@ -259,7 +259,8 @@ def skill_section_headings(text: str) -> set[str]:
         text = text[frontmatter.end():]
     headings: set[str] = set()
     fence = ""
-    for line in text.splitlines():
+    # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
+    for line in re.split(r"\r\n|[\r\n]", text):
         if fence:
             closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
             if closer and closer.group(1).startswith(fence):

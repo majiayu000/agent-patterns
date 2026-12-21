@@ -54,3 +54,12 @@ class SourceHeadings(unittest.TestCase):
         for source in (self.original, text, inline):
             result = self.check(source, "validate")
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_unicode_separators_do_not_start_markdown_headings(self):
+        for separator in ("\u2028", "\u2029", "\x85"):
+            with self.subTest(separator=separator):
+                example = f"Inline text{separator}## Workflow"
+                text = self.original.replace("## Workflow (When Using This Pattern)", example)
+                result = self.check(text, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("missing required section: ## Workflow", result.stderr)
