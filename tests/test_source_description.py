@@ -162,3 +162,10 @@ class SourceDescription(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("SKILL.md description must not be empty", result.stderr)
         self.assertEqual(self.cli('"null"', "validate").returncode, 0)
+
+    def test_double_quoted_description_search_decodes_escaped_quotes(self):
+        quoted = self.cli(r'"Check \"amber\" ticket" # note', "search", '"amber"')
+        plain = self.cli('Check "amber" ticket', "search", '"amber"')
+        self.assertEqual(quoted.returncode, 0, quoted.stderr)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", plain.stdout)
+        self.assertEqual(quoted.stdout, plain.stdout)
