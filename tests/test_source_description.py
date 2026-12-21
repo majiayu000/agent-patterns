@@ -46,6 +46,18 @@ class SourceDescription(unittest.TestCase):
         self.assertEqual(self.cli(text, "validate").returncode, 0)
         self.assertEqual(self.cli(text, "search", "zircon").stdout, "")
 
+    def test_quoted_metadata_keys_match_plain_keys(self):
+        source = ("---\n'name': ci-failure-diagnosis\n"
+                  '"description": Compare amber totals\n'
+                  "---\n## Workflow\n## Failure Modes\n## Done When\n")
+        self.source.write_text(source, encoding="utf-8")
+        command = [sys.executable, str(self.tool)]
+        result = subprocess.run(command + ["validate"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run(command + ["search", "amber totals"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+
     def test_one_line_description_still_matches(self):
         result = self.cli('"Check: amber"', "search", "amber")
         self.assertEqual(result.returncode, 0, result.stderr)
