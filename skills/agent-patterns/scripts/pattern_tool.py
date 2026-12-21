@@ -338,7 +338,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             fields[key] = value.strip('"')
         else:
             # A plain scalar starts a comment only at a separated hash.
-            fields[key] = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0]
+            plain = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0]
+            fields[key] = "" if plain in {"~", "null", "Null", "NULL"} else plain
     return fields
 
 
