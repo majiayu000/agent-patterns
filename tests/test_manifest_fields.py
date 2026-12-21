@@ -91,3 +91,14 @@ class ManifestFields(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn(f"{self.manifest}: manifest is not valid UTF-8", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
+
+    def test_duplicate_manifest_field_does_not_silently_override_metadata(self):
+        raw = json.dumps(self.valid)
+        self.manifest.write_text(raw[:-1] + ', "title": "Replacement title"}', encoding="utf-8")
+        for command in ("validate", "list"):
+            with self.subTest(command=command):
+                result = subprocess.run([sys.executable, str(self.tool), command], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(f"{self.manifest}: duplicate manifest field: title", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
