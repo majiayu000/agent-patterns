@@ -80,6 +80,15 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
+def manifest_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    for name, value in pairs:
+        if name in fields:
+            raise PatternToolError(f"duplicate manifest field: {name}")
+        fields[name] = value
+    return fields
+
+
 def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
     manifests = sorted(SKILLS_ROOT.glob(f"*/references/{MANIFEST_NAME}"))
     patterns: list[dict[str, Any]] = []
@@ -88,7 +97,9 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
             raise PatternToolError(f"{path}: manifest path is not a file")
         try:
             # Strip an optional UTF-8 signature before parsing JSON.
-            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=manifest_object)
+        except PatternToolError as exc:
+            raise PatternToolError(f"{path}: {exc}") from exc
         except UnicodeDecodeError as exc:
             raise PatternToolError(f"{path}: manifest is not valid UTF-8") from exc
         except json.JSONDecodeError as exc:
