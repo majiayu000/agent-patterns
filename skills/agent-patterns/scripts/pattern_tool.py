@@ -323,6 +323,9 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         if ":" not in line or line.startswith((" ", "\t", "#")):
             continue
         key, value = (part.strip() for part in line.split(":", 1))
+        # YAML permits quoting these top-level field names as well as values.
+        if key in {'"name"', "'name'", '"description"', "'description'"}:
+            key = key[1:-1]
         if re.fullmatch(r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?", value):
             parts = []
             while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):
