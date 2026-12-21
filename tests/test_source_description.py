@@ -154,3 +154,11 @@ class SourceDescription(unittest.TestCase):
         self.assertEqual(validation.returncode, 0, validation.stderr)
         search = subprocess.run(command + ["search", "amber"], capture_output=True, text=True)
         self.assertEqual((search.returncode, search.stdout), (0, plain.stdout))
+
+    def test_plain_yaml_null_is_not_description_text(self):
+        for value in ("null", "Null", "NULL # absent", "~"):
+            with self.subTest(value=value):
+                result = self.cli(value, "validate")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+        self.assertEqual(self.cli('"null"', "validate").returncode, 0)
