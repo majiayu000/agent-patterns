@@ -287,3 +287,30 @@ class SourceDescription(unittest.TestCase):
                 self.assertIn(row, escaped.stdout)
         self.assertEqual(self.cli(r'"Compare amber\\/zircon"', "search", "amber/zircon").stdout, "")
         self.assertIn(row, self.cli(r'"Compare amber\\/zircon"', "search", r"amber\/zircon").stdout)
+
+    def test_plain_description_on_following_indented_line(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for value in (
+            "\n  Triage zircon",
+            "# note\n  Triage zircon",
+            "\n  # comment\n\n  Triage zircon\n  compare amber",
+            "\n  Triage zircon # ignored",
+        ):
+            with self.subTest(value=value):
+                result = self.cli(value, "search", "zircon")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(row, result.stdout)
+                self.assertEqual(self.cli(value, "validate").returncode, 0)
+                self.assertEqual(self.cli(value, "search", "ignored").stdout, "")
+
+    def test_deferred_plain_description_leaves_non_scalars_and_null_alone(self):
+        for value in (
+            "\n  null",
+            "\n  ~ # absent",
+            "\nmetadata:\n  description: zircon",
+            "\n  nested: zircon",
+            "\n  - zircon",
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(self.cli(value, "search", "zircon").stdout, "")
+                self.assertEqual(self.cli(value, "validate").returncode, 1)
