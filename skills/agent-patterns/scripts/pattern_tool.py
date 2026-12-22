@@ -264,18 +264,24 @@ _FRONTMATTER = re.compile(r"^---[ \t]*\n(.*?)\n---[ \t]*\n", re.DOTALL)
 
 
 def skill_section_headings(text: str) -> set[str]:
-    """Collect level-two headings from the body, excluding fenced templates."""
+    """Collect level-two headings outside fenced templates and HTML comment blocks."""
     frontmatter = _FRONTMATTER.match(text)
     if frontmatter:
         text = text[frontmatter.end():]
     headings: set[str] = set()
     fence = ""
+    html_comment = False
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
     for line in re.split(r"\r\n|[\r\n]", text):
         if fence:
             closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
             if closer and closer.group(1).startswith(fence):
                 fence = ""
+            continue
+        # A block HTML comment starts at up to three spaces of indentation
+        # and extends through the physical line containing its close marker.
+        if html_comment or re.match(r"^ {0,3}<!--", line):
+            html_comment = "-->" not in line
             continue
         opening = re.match(r"^ {0,3}(`{3,}(?!`)(?=[^`]*$)|~{3,})", line)
         if opening:
