@@ -197,8 +197,12 @@ def show_pattern(pattern_id: str) -> int:
 
 def find_pattern(pattern_id: str) -> dict[str, Any]:
     full_id = pattern_id if pattern_id.startswith("agent-pattern.") else f"agent-pattern.{pattern_id}"
-    for pattern in load_patterns():
-        if pattern["id"] in {pattern_id, full_id} or pattern["id"].removeprefix("agent-pattern.") == pattern_id:
+    patterns = load_patterns()
+    for pattern in patterns:
+        if pattern["id"] == pattern_id:
+            return pattern
+    for pattern in patterns:
+        if pattern["id"] == full_id or pattern["id"].removeprefix("agent-pattern.") == pattern_id:
             return pattern
     raise PatternToolError(f"pattern not found: {pattern_id}")
 
