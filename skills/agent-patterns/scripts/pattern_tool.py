@@ -354,7 +354,12 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         elif quoted := re.fullmatch(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?", value):
             fields[key] = quoted.group(1).replace("''", "'")
         elif quoted := re.fullmatch(r'"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?', value):
-            whitespace = {"t": "\t", "n": "\n", "r": "\r"}
+            # YAML single-character escapes, including named Unicode whitespace.
+            escapes = {
+                "0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t",
+                "n": "\n", "v": "\v", "f": "\f", "r": "\r", "e": "\x1b",
+                "N": "\x85", "_": "\u00a0", "L": "\u2028", "P": "\u2029",
+            }
 
             def decode_escape(escape: re.Match[str]) -> str:
                 token = escape.group(1)
@@ -363,10 +368,10 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     if codepoint > 0x10FFFF or 0xD800 <= codepoint <= 0xDFFF:
                         return escape.group(0)
                     return chr(codepoint)
-                return whitespace.get(token, token)
+                return escapes.get(token, token)
 
             fields[key] = re.sub(
-                r'\\(["\\tnr ]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})',
+                r'\\(["\\0abtnvfreN_LP/ \t]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})',
                 decode_escape,
                 quoted.group(1),
             )
