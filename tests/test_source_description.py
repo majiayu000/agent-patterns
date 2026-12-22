@@ -190,3 +190,10 @@ class SourceDescription(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(row, result.stdout)
         self.assertEqual(self.cli("Café totals", "search", "cafe").stdout, "")
+
+    def test_unicode_separators_inside_description_remain_searchable(self):
+        for separator in ("\u2028", "\u2029", "\x85"):
+            with self.subTest(separator=separator):
+                result = self.cli(f"Triage{separator}amber", "search", "amber")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)

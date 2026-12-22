@@ -320,7 +320,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
     fields: dict[str, str] = {}
     # This helper indexes top-level metadata only. Block scalars are normalized
     # for token search and nonempty checks, not round-tripped as YAML.
-    lines = dedent(match.group(1)).splitlines()
+    # The source reader normalizes CR and CRLF; Unicode separators stay in scalars.
+    lines = dedent(match.group(1)).split("\n")
     index = 0
     while index < len(lines):
         line = lines[index]
