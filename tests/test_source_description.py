@@ -208,3 +208,30 @@ class SourceDescription(unittest.TestCase):
         self.assertIn("agent-pattern.ci-failure-diagnosis.v1",
                       self.cli(r'"Triage\tamber"', "search", "amber").stdout)
         self.assertEqual(self.cli(r'"\\"', "validate").returncode, 0)
+
+    def test_double_quoted_unicode_escape_search_matches_literal_text(self):
+        literal = self.cli('Café 🌲', 'search', 'CAFÉ 🌲')
+        self.assertEqual(literal.returncode, 0, literal.stderr)
+        self.assertIn('agent-pattern.ci-failure-diagnosis.v1', literal.stdout)
+        for value in (r'"Caf\xE9 \U0001F332"', r'"Caf\u00e9 🌲"'):
+            with self.subTest(value=value):
+                result = self.cli(value, 'search', 'CAFÉ 🌲')
+                self.assertEqual((result.returncode, result.stdout), (0, literal.stdout))
+
+    def test_double_quoted_unicode_escapes_preserve_literal_backslashes(self):
+        result = self.cli(r'"Marker \\u00e9"', 'search', r'\u00e9')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('agent-pattern.ci-failure-diagnosis.v1', result.stdout)
+        self.assertEqual(self.cli(r'"Marker \\u00e9"', 'search', 'é').stdout, '')
+        self.assertEqual(self.cli(r"'Marker \u00e9'", 'search', 'é').stdout, '')
+
+    def test_double_quoted_unicode_escape_whitespace_and_invalid_scalar(self):
+        result = self.cli(r'"\u0020\x09"', 'validate')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('SKILL.md description must not be empty', result.stderr)
+        for value in (r'\uD800', r'\U00110000', r'\u00zz'):
+            with self.subTest(value=value):
+                # Keep unsupported or malformed escapes literal for the lightweight index.
+                result = self.cli(f'"Marker {value}"', 'search', value)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('agent-pattern.ci-failure-diagnosis.v1', result.stdout)
