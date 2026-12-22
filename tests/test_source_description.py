@@ -72,6 +72,20 @@ class SourceDescription(unittest.TestCase):
                 self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
         self.assertEqual(self.cli(description, "search", "cafe").stdout, "")
 
+    def test_search_folds_canonically_equivalent_greek_marks(self):
+        # U+0345 case-folds into a spacing iota, so normalizing only after
+        # case-folding changes which letter receives the following accent.
+        composed = "\u1fb4"
+        reordered = "\u03b1\u0345\u0301"
+        ordered = "\u03b1\u0301\u0345"
+        for description in (composed, reordered, ordered):
+            for query in (composed, reordered, ordered, "\u03ac\u03b9"):
+                with self.subTest(description=description, query=query):
+                    result = self.cli('"' + description + '"', "search", query)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+            self.assertEqual(self.cli('"' + description + '"', "search", "\u03b1\u03af").stdout, "")
+
     def test_single_quoted_description_decodes_doubled_apostrophe(self):
         result = self.cli("'Check operator''s amber ticket' # note", "search", "operator's amber")
         self.assertEqual(result.returncode, 0, result.stderr)
