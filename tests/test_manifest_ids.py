@@ -32,6 +32,19 @@ class CatalogIdentity(unittest.TestCase):
             self.assertEqual(cli("validate").returncode, 0)
             self.assertIn("skill-lifeguard", cli("show", "review-gate.v2").stdout)
 
+            first = root / "review-gate/references/pattern-manifest.json"
+            original = first.read_text(encoding="utf-8")
+            nested = json.loads(original)
+            nested["id"] = "agent-pattern.agent-pattern.review-gate.v2"
+            first.write_text(json.dumps(nested), encoding="utf-8")
+            self.assertEqual(cli("validate").returncode, 0)
+            exact = cli("show", data["id"])
+            self.assertEqual(exact.returncode, 0, exact.stderr)
+            self.assertIn('"skill": "skill-lifeguard"', exact.stdout,
+                          "abbreviated alias shadowed an exact catalog ID")
+            self.assertIn('"skill": "review-gate"', cli("show", nested["id"]).stdout)
+            first.write_text(original, encoding="utf-8")
+
             data["id"] = "agent-pattern.review-gate.v1"
             path.write_text(json.dumps(data), encoding="utf-8")
             for args in (("validate",), ("show", data["id"]), ("show", "review-gate.v1"),
