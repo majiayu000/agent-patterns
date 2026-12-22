@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import unicodedata
 import sys
 from pathlib import Path
 from textwrap import dedent
@@ -141,13 +142,17 @@ def list_patterns() -> int:
     return 0
 
 
+def search_text(value: str) -> str:
+    return unicodedata.normalize("NFC", value.casefold())
+
+
 def search_patterns(query: str) -> int:
-    terms = [term.casefold() for term in query.split() if term.strip()]
+    terms = [search_text(term) for term in query.split() if term.strip()]
     if not terms:
         raise PatternToolError("search query must not be empty")
     for pattern in load_patterns():
         skill_description = read_skill_description(Path(pattern["_skill_path"]))
-        haystack = " ".join(
+        haystack = search_text(" ".join(
             [
                 pattern.get("id", ""),
                 pattern.get("skill", ""),
@@ -158,7 +163,7 @@ def search_patterns(query: str) -> int:
                 " ".join(pattern.get("tags", [])),
                 " ".join(pattern.get("capabilities", [])),
             ]
-        ).casefold()
+        ))
         if all(term in haystack for term in terms):
             print(f"{pattern['id']}\t{pattern['skill']}\t{pattern['summary']}")
     return 0
