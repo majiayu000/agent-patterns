@@ -364,6 +364,25 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     value = fragment
                     index = next_index + 1
                 break
+        # An open single-quoted description can span physical lines. Fold
+        # whitespace for the index, but only consume a complete scalar.
+        if key == "description" and re.fullmatch(r"'(?:[^']|'')*", value):
+            parts = [value]
+            next_index = index
+            while next_index < len(lines):
+                candidate = lines[next_index]
+                fragment = candidate.strip()
+                if fragment and not candidate.startswith(" "):
+                    break
+                if re.fullmatch(r"(?:[^']|'')*'(?:[ \t]+#.*)?", fragment):
+                    value = " ".join(parts + [fragment])
+                    index = next_index + 1
+                    break
+                if not re.fullmatch(r"(?:[^']|'')*", fragment):
+                    break
+                if fragment:
+                    parts.append(fragment)
+                next_index += 1
         if re.fullmatch(r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?", value):
             parts = []
             while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):

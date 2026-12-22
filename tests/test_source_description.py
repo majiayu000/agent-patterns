@@ -314,3 +314,28 @@ class SourceDescription(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.cli(value, "search", "zircon").stdout, "")
                 self.assertEqual(self.cli(value, "validate").returncode, 1)
+
+    def test_multiline_single_quoted_description(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        descriptions = (
+            "'Compare amber\n  zircon'",
+            "'Compare amber\n\n  zircon' # outside",
+            "'Compare amber\n  zircon # inside'",
+            "'Compare operator''s amber\n  zircon'",
+        )
+        for description in descriptions:
+            with self.subTest(description=description):
+                result = self.cli(description, "search", "amber zircon")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(row, result.stdout)
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                self.assertEqual(self.cli(description, "search", "outside").stdout, "")
+        self.assertIn(row, self.cli(descriptions[2], "search", "# inside").stdout)
+        self.assertIn(row, self.cli(descriptions[3], "search", "operator's amber").stdout)
+
+    def test_multiline_single_quoted_blank_and_following_metadata(self):
+        self.assertEqual(self.cli("'\n  ' # blank", "validate").returncode, 1)
+        self.assertEqual(self.cli("'Compare amber\n  zircon'\nmetadata:\n  description: hidden",
+                                  "search", "hidden").stdout, "")
+        self.assertEqual(self.cli("'Compare amber\nmetadata:\n  description: hidden",
+                                  "search", "hidden").stdout, "")
