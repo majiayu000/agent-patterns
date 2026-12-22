@@ -264,3 +264,26 @@ class SourceDescription(unittest.TestCase):
                 result = self.cli(value, "validate")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("SKILL.md description must not be empty", result.stderr)
+
+    def test_yaml_named_whitespace_escapes_are_not_description_text(self):
+        for value in (r'"\_"', r'"\N\L\P"', r'"\v\f"'):
+            with self.subTest(value=value):
+                result = self.cli(value, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+
+    def test_yaml_named_escapes_match_literal_search_and_keep_backslashes(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        literal = self.cli("Compare amber/zircon", "search", "amber/zircon")
+        self.assertIn(row, literal.stdout)
+        escaped = self.cli(r'"Compare amber\/zircon" # note', "search", "amber/zircon")
+        self.assertEqual((escaped.returncode, escaped.stdout), (0, literal.stdout))
+        for spelling, character in ((r'\_', "\u00a0"), (r'\N', "\x85"),
+                                    (r'\L', "\u2028"), (r'\P', "\u2029")):
+            with self.subTest(spelling=spelling):
+                escaped = self.cli(f'"amber{spelling}zircon"', "search", "amber zircon")
+                plain = self.cli(f'"amber{character}zircon"', "search", "amber zircon")
+                self.assertEqual(escaped.stdout, plain.stdout)
+                self.assertIn(row, escaped.stdout)
+        self.assertEqual(self.cli(r'"Compare amber\\/zircon"', "search", "amber/zircon").stdout, "")
+        self.assertIn(row, self.cli(r'"Compare amber\\/zircon"', "search", r"amber\/zircon").stdout)
