@@ -334,6 +334,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
     # for token search and nonempty checks, not round-tripped as YAML.
     # The source reader normalizes CR and CRLF; Unicode separators stay in scalars.
     lines = dedent(match.group(1)).split("\n")
+    block_header = r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?"
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -357,7 +358,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     next_index += 1
                     continue
                 if candidate.startswith(" ") and (
-                    re.fullmatch(r"'(?:[^']|'')*(?:'(?:[ \t]+#.*)?)?", fragment)
+                    re.fullmatch(block_header, fragment)
+                    or re.fullmatch(r"'(?:[^']|'')*(?:'(?:[ \t]+#.*)?)?", fragment)
                     or re.fullmatch(r'"(?:[^"\\]|\\.)*(?:\\|"(?:[ \t]+#.*)?)?', fragment)
                 ):
                     value = fragment
@@ -410,7 +412,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 if not re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', joined):
                     break
                 next_index += 1
-        if re.fullmatch(r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?", value):
+        if re.fullmatch(block_header, value):
             parts = []
             while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):
                 if lines[index].strip():

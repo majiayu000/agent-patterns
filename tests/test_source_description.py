@@ -383,3 +383,27 @@ class SourceDescription(unittest.TestCase):
         self.assertEqual(self.cli("\n  'Compare amber'\nmetadata:\n  description: hidden",
                                   "search", "hidden").stdout, "")
         self.assertEqual(self.cli("\n  - 'Compare amber'", "search", "amber").stdout, "")
+
+    def test_deferred_block_description(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description in (
+            "\n  >\n    Compare amber\n    zircon",
+            "# note\n  |-\n    Compare amber\n    zircon",
+            "\n  # note\n\n  >+ # folded\n    Compare amber\n    zircon",
+            "\n  |2-\n    Compare amber\n    zircon",
+        ):
+            with self.subTest(description=description):
+                self.assertIn(row, self.cli(description, "search", "amber zircon").stdout)
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                self.assertEqual(self.cli(description, "search", "folded").stdout, "")
+
+    def test_deferred_block_blank_and_following_metadata(self):
+        for description in (
+            "\n  >-\n    \nmetadata:\n  description: hidden",
+            "# note\n  | # empty\nmetadata:\n  description: hidden",
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(self.cli(description, "validate").returncode, 1)
+                self.assertEqual(self.cli(description, "search", "hidden").stdout, "")
+        self.assertEqual(self.cli("\n  >\n    Compare amber\nmetadata:\n  description: hidden",
+                                  "search", "hidden").stdout, "")
