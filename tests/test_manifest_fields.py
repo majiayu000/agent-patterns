@@ -102,3 +102,14 @@ class ManifestFields(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn(f"{self.manifest}: duplicate manifest field: title", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
+
+    def test_catalog_display_fields_keep_one_tab_separated_record(self):
+        for key, command in (("title", ("list",)), ("summary", ("search", "fixture"))):
+            for delimiter in ("\t", "\r", "\n"):
+                with self.subTest(field=key, delimiter=repr(delimiter)):
+                    manifest = dict(self.valid, tags=["fixture"])
+                    manifest[key] = f"first{delimiter}second"
+                    result = self.cli(manifest, *command)
+                    self.assertEqual(result.returncode, 1, "display delimiter was emitted into a catalog row")
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(f"{key} must not contain tabs or line breaks", result.stderr)
