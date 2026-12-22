@@ -437,3 +437,20 @@ class SourceDescription(unittest.TestCase):
             with self.subTest(description=description):
                 self.assertIn(row, self.cli(description, "search", "zircon").stdout)
                 self.assertEqual(self.cli(description, "validate").returncode, 0)
+
+    def test_block_description_respects_content_indentation(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for header, body in (("|", "  amber\n # zircon"),
+                             ("|2-", "  amber\n # zircon"),
+                             ("\n  >", "    amber\n  # zircon")):
+            with self.subTest(header=header):
+                value = header + "\n" + body + "\nmetadata: example"
+                self.assertIn(row, self.cli(value, "search", "amber").stdout)
+                self.assertEqual(self.cli(value, "search", "zircon").stdout, "")
+                self.assertEqual(self.cli(value, "validate").returncode, 0)
+        # A same-indent hash is literal content in a block scalar.
+        self.assertIn(row, self.cli("|2\n  amber\n  # zircon", "search", "zircon").stdout)
+        # Explicit indentation can leave a comment-only block empty.
+        empty = self.cli("|2\n # zircon", "validate")
+        self.assertEqual(empty.returncode, 1)
+        self.assertIn("SKILL.md description must not be empty", empty.stderr)

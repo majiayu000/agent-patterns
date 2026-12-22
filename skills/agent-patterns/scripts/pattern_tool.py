@@ -422,9 +422,19 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 next_index += 1
         if re.fullmatch(block_header, value):
             parts = []
-            while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):
-                if lines[index].strip():
-                    parts.append(lines[index].strip())
+            # YAML block content ends at a smaller indentation. Comments
+            # there are outside the scalar; same-indent hashes are literal.
+            explicit = re.search(r"[1-9]", value.split()[0])
+            indent = int(explicit.group()) if explicit else None
+            while index < len(lines):
+                line = lines[index]
+                if line.strip():
+                    spaces = len(line) - len(line.lstrip(" "))
+                    if spaces == 0 or (indent is not None and spaces < indent):
+                        break
+                    if indent is None:
+                        indent = spaces
+                    parts.append(line.strip())
                 index += 1
             fields[key] = " ".join(parts)
         elif quoted := re.fullmatch(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?", value):
