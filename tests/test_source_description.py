@@ -407,3 +407,19 @@ class SourceDescription(unittest.TestCase):
                 self.assertEqual(self.cli(description, "search", "hidden").stdout, "")
         self.assertEqual(self.cli("\n  >\n    Compare amber\nmetadata:\n  description: hidden",
                                   "search", "hidden").stdout, "")
+
+    def test_inline_flow_collections_are_not_scalar_descriptions(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description in ("[zircon]", "{example: zircon}",
+                            "[\n  zircon, amber\n  ]",
+                            "{\n  example: zircon\n  } # note"):
+            with self.subTest(description=description):
+                self.assertEqual(self.cli(description, "search", "zircon").stdout, "")
+                result = self.cli(description, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+        for description in ("'[zircon]'", '"{example: zircon}"', "Discuss [zircon]",
+                            "|\n  [zircon]"):
+            with self.subTest(description=description):
+                self.assertIn(row, self.cli(description, "search", "zircon").stdout)
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
