@@ -355,9 +355,21 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             fields[key] = quoted.group(1).replace("''", "'")
         elif quoted := re.fullmatch(r'"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?', value):
             whitespace = {"t": "\t", "n": "\n", "r": "\r"}
-            fields[key] = re.sub(r'\\(["\\tnr ])',
-                                 lambda escape: whitespace.get(escape.group(1), escape.group(1)),
-                                 quoted.group(1))
+
+            def decode_escape(escape: re.Match[str]) -> str:
+                token = escape.group(1)
+                if token[0] in "xuU":
+                    codepoint = int(token[1:], 16)
+                    if codepoint > 0x10FFFF or 0xD800 <= codepoint <= 0xDFFF:
+                        return escape.group(0)
+                    return chr(codepoint)
+                return whitespace.get(token, token)
+
+            fields[key] = re.sub(
+                r'\\(["\\tnr ]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})',
+                decode_escape,
+                quoted.group(1),
+            )
         elif value.startswith(('"', "'")):
             fields[key] = value.strip('"')
         else:
