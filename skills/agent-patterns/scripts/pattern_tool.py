@@ -344,6 +344,26 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         # YAML permits quoting these top-level field names as well as values.
         if key in {'"name"', "'name'", '"description"', "'description'"}:
             key = key[1:-1]
+        # A plain scalar may begin on the next indented line after an
+        # empty description key (or its comment). Do not treat a nested
+        # collection, quoted value, or another top-level field as plain text.
+        if key == "description" and (not value or value.startswith("#")):
+            next_index = index
+            while next_index < len(lines):
+                candidate = lines[next_index]
+                fragment = candidate.strip()
+                if not fragment or fragment.startswith("#"):
+                    next_index += 1
+                    continue
+                plain = re.split(r"(?:^|[ \t]+)#", fragment, maxsplit=1)[0]
+                if (candidate.startswith(" ") and plain
+                        and not plain.startswith(("[", "{", "&", "*", "!", "|", ">", "'", '"',
+                                                  "- ", "? ", ": "))
+                        and plain not in {"-", "?", ":"}
+                        and not re.search(r":(?:[ \t]|$)", plain)):
+                    value = fragment
+                    index = next_index + 1
+                break
         if re.fullmatch(r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?", value):
             parts = []
             while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):
