@@ -224,6 +224,8 @@ def validate_manifest_fields(pattern: dict[str, Any]) -> list[str]:
         value = pattern.get(field)
         if not isinstance(value, str) or not value.strip():
             errors.append(f"{field} must be a non-empty string")
+        elif field in ("title", "summary") and any(c in value for c in "\t\r\n"):
+            errors.append(f"{field} must not contain tabs or line breaks")
     for field in ("tags", "capabilities"):
         value = pattern.get(field)
         if not isinstance(value, list) or not value or not all(isinstance(item, str) and item.strip() for item in value):
