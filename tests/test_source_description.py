@@ -361,3 +361,25 @@ class SourceDescription(unittest.TestCase):
             '"Compare amber\nmetadata:\n  description: hidden',
         ):
             self.assertEqual(self.cli(description, "search", "hidden").stdout, "")
+
+    def test_deferred_quoted_description(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description, query in (
+            ("\n  'Compare amber zircon' # outside", "amber zircon"),
+            ('# note\n  "Compare amber zircon"', "amber zircon"),
+            ("\n  # note\n\n  'Compare operator''s amber\n  zircon'", "operator's amber zircon"),
+            ('\n  "Compare amber\\\n  zircon"', "amberzircon"),
+            ('\n  "Compare amber # zircon"', "# zircon"),
+        ):
+            with self.subTest(description=description):
+                self.assertIn(row, self.cli(description, "search", query).stdout)
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                self.assertEqual(self.cli(description, "search", "outside").stdout, "")
+
+    def test_deferred_quoted_blank_and_following_metadata(self):
+        for description in ("\n  ''", '\n  ""', '\n  "\\n\\t"'):
+            with self.subTest(description=description):
+                self.assertEqual(self.cli(description, "validate").returncode, 1)
+        self.assertEqual(self.cli("\n  'Compare amber'\nmetadata:\n  description: hidden",
+                                  "search", "hidden").stdout, "")
+        self.assertEqual(self.cli("\n  - 'Compare amber'", "search", "amber").stdout, "")

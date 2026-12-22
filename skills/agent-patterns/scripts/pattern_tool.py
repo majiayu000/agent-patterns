@@ -344,9 +344,10 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         # YAML permits quoting these top-level field names as well as values.
         if key in {'"name"', "'name'", '"description"', "'description'"}:
             key = key[1:-1]
-        # A plain scalar may begin on the next indented line after an
-        # empty description key (or its comment). Do not treat a nested
-        # collection, quoted value, or another top-level field as plain text.
+        # A scalar may begin on the next indented line after an empty
+        # description key (or its comment). Quoted scalars use the same
+        # continuation and decoding logic as inline values below; do not
+        # mistake nested collections or top-level metadata for descriptions.
         if key == "description" and (not value or value.startswith("#")):
             next_index = index
             while next_index < len(lines):
@@ -355,6 +356,13 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 if not fragment or fragment.startswith("#"):
                     next_index += 1
                     continue
+                if candidate.startswith(" ") and (
+                    re.fullmatch(r"'(?:[^']|'')*(?:'(?:[ \t]+#.*)?)?", fragment)
+                    or re.fullmatch(r'"(?:[^"\\]|\\.)*(?:\\|"(?:[ \t]+#.*)?)?', fragment)
+                ):
+                    value = fragment
+                    index = next_index + 1
+                    break
                 plain = re.split(r"(?:^|[ \t]+)#", fragment, maxsplit=1)[0]
                 if (candidate.startswith(" ") and plain
                         and not plain.startswith(("[", "{", "&", "*", "!", "|", ">", "'", '"',
