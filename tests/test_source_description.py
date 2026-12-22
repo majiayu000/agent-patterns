@@ -181,3 +181,12 @@ class SourceDescription(unittest.TestCase):
         self.assertEqual(quoted.returncode, 0, quoted.stderr)
         self.assertIn("agent-pattern.ci-failure-diagnosis.v1", plain.stdout)
         self.assertEqual(quoted.stdout, plain.stdout)
+
+    def test_search_matches_canonically_equivalent_accents(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description, query in (("Café totals", "CAFE\u0301"), ("Cafe\u0301 totals", "CAFÉ")):
+            with self.subTest(description=description, query=query):
+                result = self.cli(description, "search", query)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(row, result.stdout)
+        self.assertEqual(self.cli("Café totals", "search", "cafe").stdout, "")
