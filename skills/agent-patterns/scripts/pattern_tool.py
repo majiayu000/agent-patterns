@@ -383,6 +383,25 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 if fragment:
                     parts.append(fragment)
                 next_index += 1
+        # Double-quoted scalars fold physical breaks too, except an escaped
+        # break joins directly to the next line. Decode YAML escapes below.
+        if key == "description" and re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', value):
+            joined = value
+            next_index = index
+            while next_index < len(lines):
+                candidate = lines[next_index]
+                fragment = candidate.strip()
+                if fragment and not candidate.startswith(" "):
+                    break
+                trailing_slashes = len(joined) - len(joined.rstrip("\\"))
+                joined = joined[:-1] + fragment if trailing_slashes % 2 else joined + " " + fragment
+                if re.fullmatch(r'"(?:[^"\\]|\\.)*"(?:[ \t]+#.*)?', joined):
+                    value = joined
+                    index = next_index + 1
+                    break
+                if not re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', joined):
+                    break
+                next_index += 1
         if re.fullmatch(r"[>|](?:[+-]?[1-9]?|[1-9][+-])(?:[ \t]+#.*)?", value):
             parts = []
             while index < len(lines) and (not lines[index].strip() or lines[index].startswith(" ")):

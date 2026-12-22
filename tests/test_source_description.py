@@ -339,3 +339,25 @@ class SourceDescription(unittest.TestCase):
                                   "search", "hidden").stdout, "")
         self.assertEqual(self.cli("'Compare amber\nmetadata:\n  description: hidden",
                                   "search", "hidden").stdout, "")
+
+    def test_multiline_double_quoted_description(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description, query in (
+            ('"Compare amber\n  zircon"', "amber zircon"),
+            ('"Compare amber\n\n  zircon" # outside', "amber zircon"),
+            ('"Compare amber\\\n  zircon"', "amberzircon"),
+            ('"Compare amber\n  zircon # inside"', "# inside"),
+            ('"Compare \\"amber\\"\n  zircon"', '"amber" zircon'),
+        ):
+            with self.subTest(description=description):
+                self.assertIn(row, self.cli(description, "search", query).stdout)
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                self.assertEqual(self.cli(description, "search", "outside").stdout, "")
+
+    def test_multiline_double_quoted_blank_and_metadata(self):
+        self.assertEqual(self.cli('"\n  " # blank', "validate").returncode, 1)
+        for description in (
+            '"Compare amber\n  zircon"\nmetadata:\n  description: hidden',
+            '"Compare amber\nmetadata:\n  description: hidden',
+        ):
+            self.assertEqual(self.cli(description, "search", "hidden").stdout, "")
