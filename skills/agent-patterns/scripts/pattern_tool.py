@@ -143,7 +143,9 @@ def list_patterns() -> int:
 
 
 def search_text(value: str) -> str:
-    return unicodedata.normalize("NFC", value.casefold())
+    # Canonical ordering must precede case folding: some combining marks
+    # (such as Greek ypogegrammeni) fold to spacing characters.
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", value).casefold())
 
 
 def search_patterns(query: str) -> int:
