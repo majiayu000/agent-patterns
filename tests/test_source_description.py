@@ -235,3 +235,32 @@ class SourceDescription(unittest.TestCase):
                 result = self.cli(f'"Marker {value}"', 'search', value)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('agent-pattern.ci-failure-diagnosis.v1', result.stdout)
+
+    def test_multiline_plain_description_indexes_continuations(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        descriptions = (
+            "Triage amber\n  compare zircon",
+            "Triage amber\n\n  compare zircon",
+            "Triage amber\n    compare zircon C# tooling # ignored",
+            "null\n  compare zircon",
+        )
+        for description in descriptions:
+            with self.subTest(description=description):
+                result = self.cli(description, "search", "zircon")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(row, result.stdout)
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                self.assertEqual(self.cli(description, "search", "ignored").stdout, "")
+
+    def test_plain_description_does_not_absorb_next_metadata(self):
+        description = "Triage amber\n  C# tooling\nmetadata:\n  description: zircon"
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        result = self.cli(description, "search", "C# tooling")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(row, result.stdout)
+        self.assertEqual(self.cli(description, "search", "zircon").stdout, "")
+        for value in ("null # absent", "# absent", "null\nmetadata:\n  description: zircon"):
+            with self.subTest(value=value):
+                result = self.cli(value, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)

@@ -375,6 +375,29 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         else:
             # A plain scalar starts a comment only at a separated hash.
             plain = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0]
+            # A nonempty plain description may continue on indented lines.
+            # Restrict this to scalar text, not flow collections, tags, anchors
+            # or other YAML forms that this lightweight index cannot decode.
+            if key == "description" and plain and plain == value and not plain.startswith(
+                ("[", "{", "&", "*", "!", "|", ">", "- ", "? ", ": ")
+            ):
+                parts = [plain]
+                while index < len(lines):
+                    line = lines[index]
+                    if not line.strip():
+                        index += 1
+                        continue
+                    if not line.startswith(" "):
+                        break
+                    continuation = line.strip()
+                    fragment = re.split(r"(?:^|[ \t]+)#", continuation, maxsplit=1)[0]
+                    if not fragment or re.search(r":(?:[ \t]|$)", fragment):
+                        break
+                    parts.append(fragment)
+                    index += 1
+                    if fragment != continuation:
+                        break
+                plain = " ".join(parts)
             fields[key] = "" if plain in {"~", "null", "Null", "NULL"} else plain
     return fields
 
