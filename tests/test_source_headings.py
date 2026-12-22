@@ -63,3 +63,23 @@ class SourceHeadings(unittest.TestCase):
                 result = self.check(text, "validate")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("missing required section: ## Workflow", result.stderr)
+
+    def test_html_comment_blocks_cannot_supply_required_headings(self):
+        for example in ("<!--\n## Workflow\n-->", "  <!-- template\n## Workflow\n  -->",
+                        "<!--\n## Workflow"):
+            text = self.original.replace("## Workflow (When Using This Pattern)", example)
+            for args in (("validate",), ("show", "skill-lifeguard.v1")):
+                with self.subTest(example=example, args=args):
+                    result = self.check(text, *args)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("missing required section: ## Workflow", result.stderr)
+
+    def test_comment_endings_and_fenced_comment_examples_preserve_real_headings(self):
+        for example in ("<!-- template -->\n## Workflow",
+                        "<!-- template\n## Workflow hidden\n-->\n## Workflow",
+                        "<!--\n```html\n-->\n## Workflow",
+                        "```html\n<!--\n```\n## Workflow"):
+            with self.subTest(example=example):
+                text = self.original.replace("## Workflow (When Using This Pattern)", example)
+                result = self.check(text, "validate")
+                self.assertEqual(result.returncode, 0, result.stderr)
