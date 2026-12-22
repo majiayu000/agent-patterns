@@ -197,3 +197,14 @@ class SourceDescription(unittest.TestCase):
                 result = self.cli(f"Triage{separator}amber", "search", "amber")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("agent-pattern.ci-failure-diagnosis.v1", result.stdout)
+
+    def test_double_quoted_escaped_whitespace_is_not_description_text(self):
+        for description in (r'"\t"', r'"\n\r"', r'"\t \n"'):
+            with self.subTest(description=description):
+                result = self.cli(description, "validate")
+                self.assertEqual(result.returncode, 1, "escaped whitespace counted as description text")
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+        self.assertEqual(self.cli(r'"Triage\tamber"', "validate").returncode, 0)
+        self.assertIn("agent-pattern.ci-failure-diagnosis.v1",
+                      self.cli(r'"Triage\tamber"', "search", "amber").stdout)
+        self.assertEqual(self.cli(r'"\\"', "validate").returncode, 0)
