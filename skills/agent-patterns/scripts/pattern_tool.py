@@ -374,6 +374,12 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     value = fragment
                     index = next_index + 1
                 break
+        # A flow collection is not a scalar description. In particular,
+        # do not index its entries or treat its opening marker as nonempty
+        # text; quoted or block-scalar brackets remain literal characters.
+        if key == "description" and value.startswith(("[", "{")):
+            fields[key] = ""
+            continue
         # An open single-quoted description can span physical lines. Fold
         # whitespace for the index, but only consume a complete scalar.
         if key == "description" and re.fullmatch(r"'(?:[^']|'')*", value):
