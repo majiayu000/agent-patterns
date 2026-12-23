@@ -218,8 +218,8 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         "available": codex.exists(),
     }
     for row in iter_jsonl(history_path):
-        text = str(row.get("text") or "")
-        if not text.strip():
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
             continue
         session_id = str(row.get("session_id") or "codex-history")
         project = project_for(session_id)
@@ -227,8 +227,8 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         agg["totals"]["codex_history_rows"] += 1
 
     for row in iter_jsonl(index_path):
-        title = str(row.get("thread_name") or "")
-        if not title.strip():
+        title = row.get("thread_name")
+        if not isinstance(title, str) or not title.strip():
             continue
         session_id = str(row.get("id") or "codex-thread")
         project = project_for(session_id)
