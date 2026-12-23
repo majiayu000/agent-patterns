@@ -495,6 +495,15 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     if fragment != continuation:
                         break
                 plain = " ".join(parts)
+            # The pinned skill validator resolves YAML's plain boolean
+            # spellings to booleans, not descriptions. Keep quoted, block
+            # and mixed-case spellings as strings, like the validator.
+            if key == "description" and plain in {
+                "true", "True", "TRUE", "false", "False", "FALSE",
+                "yes", "Yes", "YES", "no", "No", "NO",
+                "on", "On", "ON", "off", "Off", "OFF",
+            }:
+                plain = ""
             fields[key] = "" if plain in {"~", "null", "Null", "NULL"} else plain
     return fields
 

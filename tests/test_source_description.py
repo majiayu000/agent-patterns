@@ -454,3 +454,18 @@ class SourceDescription(unittest.TestCase):
         empty = self.cli("|2\n # zircon", "validate")
         self.assertEqual(empty.returncode, 1)
         self.assertIn("SKILL.md description must not be empty", empty.stderr)
+
+    def test_plain_boolean_descriptions_are_not_strings(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description in ("true", "False # note", "TRUE", "yes", "No", "ON", "off",
+                            "\n  false"):
+            with self.subTest(description=description):
+                result = self.cli(description, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+        for description, query in (("'false'", "false"), ('"true"', "true"),
+                                   ("|\n  false", "false"), ("false positives", "false positives"),
+                                   ("true\n  examples", "true examples"), ("tRuE", "true")):
+            with self.subTest(description=description):
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                self.assertIn(row, self.cli(description, "search", query).stdout)
