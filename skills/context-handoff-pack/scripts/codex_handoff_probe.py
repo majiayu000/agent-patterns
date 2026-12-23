@@ -106,7 +106,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
                 "history_rows": len(rows),
                 "signals": dict(signal_counts.most_common()),
                 "thread_title": redact_and_truncate(title, 240) if include_text and title else None,
-                "recent": rows[-3:] if include_text else [],
+                "recent": sorted(rows, key=event_time_key)[-3:] if include_text else [],
             }
         )
 
@@ -156,11 +156,15 @@ def chronological_key(value: str) -> dt.datetime:
         return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
 
+def event_time_key(row: dict[str, Any]) -> dt.datetime:
+    return chronological_key(utc_iso_from_timestamp(row.get("ts")))
+
+
 def latest_probe_ts(rows: list[dict[str, Any]]) -> str:
     values = [row.get("ts") for row in rows if row.get("ts") is not None and row.get("ts") != ""]
     if not values:
         return ""
-    return utc_iso_from_timestamp(values[-1])
+    return utc_iso_from_timestamp(max(reversed(values), key=lambda value: chronological_key(utc_iso_from_timestamp(value))))
 
 
 def print_probe_text(result: dict[str, Any]) -> None:
