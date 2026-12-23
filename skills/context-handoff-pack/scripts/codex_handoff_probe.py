@@ -110,7 +110,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
             }
         )
 
-    sessions.sort(key=lambda item: str(item.get("updated_at") or ""), reverse=True)
+    sessions.sort(key=lambda item: chronological_key(item["updated_at"]), reverse=True)
     result = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "cwd": cwd,
@@ -139,6 +139,21 @@ def load_titles(path: Path) -> dict[str, str]:
 
 def classify_probe_signals(text: str) -> list[str]:
     return [name for name, regex in COMPILED_SIGNALS if regex.search(text)]
+
+
+def chronological_key(value: str) -> dt.datetime:
+    """Compare instants, not timestamp spellings; unknown values sort last."""
+    try:
+        # Python 3.10 needs UTC's explicit offset and fixed fractional precision.
+        if value.endswith("Z"):
+            value = value[:-1] + "+00:00"
+        value = re.sub(r"(?<=\d{2}:\d{2}:\d{2})\.(\d+)", lambda m: "." + m[1][:6].ljust(6, "0"), value)
+        stamp = dt.datetime.fromisoformat(value)
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=dt.timezone.utc)
+        return stamp.astimezone(dt.timezone.utc)
+    except (ValueError, OverflowError):
+        return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
 
 def latest_probe_ts(rows: list[dict[str, Any]]) -> str:
