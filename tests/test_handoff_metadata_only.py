@@ -63,3 +63,44 @@ class HandoffMetadataOnlyTest(unittest.TestCase):
                     self.assertEqual(session["recent"], [])
                     self.assertEqual(session["thread_title"], "Synthetic handoff" if include_text else None)
             self.assertEqual(run("missing")["matching_sessions"], 0)
+
+    def test_recent_session_limit_uses_chronology_not_timestamp_spelling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            session_dir = home / ".codex/sessions"
+            session_dir.mkdir(parents=True)
+            project = home / "project"
+            project.mkdir()
+            entries = [
+                ("whole", "2026-05-01T12:00:00Z"),
+                ("fraction", "2026-05-01T12:00:00.5Z"),
+                ("offset-older", "2026-05-01T15:00:00+04:00"),
+                ("offset-newer", "2026-05-01T08:30:00-04:00"),
+                ("invalid", "unknown"),
+                ("missing", ""),
+            ]
+            history = []
+            for sid, stamp in entries:
+                (session_dir / f"rollout-{sid}.jsonl").write_text(json.dumps({
+                    "type": "session_meta", "payload": {"id": sid, "cwd": str(project)}
+                }) + "\n", encoding="utf-8")
+                history.append({"session_id": sid, "text": "continue pytest", "timestamp": stamp})
+            (home / ".codex/history.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in history), encoding="utf-8"
+            )
+
+            def run(limit):
+                output = subprocess.run([
+                    sys.executable, str(PROBE), "--home", str(home), "--cwd", str(project),
+                    "--limit", str(limit), "--format", "json",
+                ], capture_output=True, text=True, check=True)
+                return json.loads(output.stdout)
+
+            result = run(3)
+            self.assertEqual(result["matching_sessions"], 6)
+            self.assertEqual([s["session_id"] for s in result["sessions"]],
+                             ["offset-newer", "fraction", "whole"])
+            self.assertEqual(result["sessions"][0]["updated_at"], entries[3][1])
+            all_sessions = run(8)["sessions"]
+            self.assertEqual([s["session_id"] for s in all_sessions],
+                             ["offset-newer", "fraction", "whole", "offset-older", "invalid", "missing"])
