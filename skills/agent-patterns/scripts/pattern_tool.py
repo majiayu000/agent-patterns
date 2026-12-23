@@ -266,19 +266,25 @@ _FRONTMATTER = re.compile(r"^---[ \t]*\n(.*?)\n---[ \t]*\n", re.DOTALL)
 
 
 def skill_section_headings(text: str) -> set[str]:
-    """Collect level-two headings outside fenced templates and HTML comment blocks."""
+    """Collect level-two headings outside fenced templates, HTML comments and preformatted examples."""
     frontmatter = _FRONTMATTER.match(text)
     if frontmatter:
         text = text[frontmatter.end():]
     headings: set[str] = set()
     fence = ""
     html_comment = False
+    html_pre = False
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
     for line in re.split(r"\r\n|[\r\n]", text):
         if fence:
             closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
             if closer and closer.group(1).startswith(fence):
                 fence = ""
+            continue
+        # A preformatted HTML block contains literal text until its closing
+        # tag, even across blank lines. Do not read Markdown headings there.
+        if html_pre or (not html_comment and re.match(r"^ {0,3}<pre(?:[ \t>]|$)", line, re.IGNORECASE)):
+            html_pre = not bool(re.search(r"</pre>", line, re.IGNORECASE))
             continue
         # A block HTML comment starts at up to three spaces of indentation
         # and extends through the physical line containing its close marker.
