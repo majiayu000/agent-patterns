@@ -173,6 +173,33 @@ class MinerTurnCountTest(unittest.TestCase):
                 self.assertEqual((category["messages"], category["sessions"], category["projects"]), (6, 4, 1))
                 self.assertEqual(candidate["scope"], "project-specific")
 
+    def test_claude_task_subject_and_description_are_one_evidence_record(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            tasks = home / ".claude/tasks/list-1"
+            tasks.mkdir(parents=True)
+            fixtures = [
+                {"id": "1", "subject": "review this PR", "description": "review PR tests",
+                 "activeForm": "deploy this", "status": "pending"},
+                {"id": "2", "subject": " ", "description": "continue the handoff"},
+                {"id": "3", "subject": "review another PR", "description": None},
+                {"summary": "review legacy PR"},
+            ]
+            for i, fixture in enumerate(fixtures):
+                (tasks / f"{i}.json").write_text(json.dumps(fixture), encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(MINER), "--home", str(home), "--source", "claude",
+                 "--include-examples", "--format", "json"], capture_output=True, text=True, check=True,
+            )
+            data = json.loads(completed.stdout)
+            self.assertEqual(data["totals"]["claude_task_texts"], 4)
+            categories = {c["id"]: c for c in data["categories"]}
+            self.assertEqual(categories["pr_gate_merge"]["messages"], 3)
+            self.assertEqual(categories["pr_gate_merge"]["sessions"], 1)
+            self.assertEqual(categories["context_resume"]["messages"], 1)
+            self.assertIn("review PR tests", categories["pr_gate_merge"]["examples"][0])
+            self.assertNotIn("remote_deploy", categories)
+
     def test_claude_text_blocks_count_as_one_user_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

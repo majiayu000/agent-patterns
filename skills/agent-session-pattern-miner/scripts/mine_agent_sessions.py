@@ -277,10 +277,24 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
             evidence_id = f"list:{relative.parts[0]}"
         else:
             evidence_id = f"flat:{path.stem}"
-        for text in extract_texts(data):
+        for text in extract_task_texts(data):
             add_text(agg, "claude-task", evidence_id, "claude-tasks", text, include_examples)
             agg["totals"]["claude_task_texts"] += 1
     return agg
+
+
+def extract_task_texts(data: Any) -> list[str]:
+    # Claude Task records carry a subject and description, not conversation
+    # content. Treat them as one evidence record rather than two messages.
+    if isinstance(data, dict):
+        parts = [
+            value for key in ("subject", "description")
+            if isinstance(value := data.get(key), str) and value.strip()
+        ]
+        if parts:
+            return ["\n".join(parts)]
+    # Preserve the existing extraction for legacy task record shapes.
+    return extract_texts(data)
 
 
 def add_text(agg: dict[str, Any], source: str, session_id: str, project: str, text: str, include_examples: bool) -> None:
