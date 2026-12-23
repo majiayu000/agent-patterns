@@ -242,7 +242,8 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
     claude = home / ".claude"
     projects_root = claude / "projects"
     project_files = sorted(projects_root.glob("**/*.jsonl"))
-    task_files = sorted((claude / "tasks").glob("**/*.json"))
+    tasks_root = claude / "tasks"
+    task_files = sorted(tasks_root.glob("**/*.json"))
     agg["sources"]["claude"] = {
         "project_jsonl_files": len(project_files),
         "task_json_files": len(task_files),
@@ -269,8 +270,15 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
         except (OSError, ValueError, RecursionError):
             agg["totals"]["claude_task_parse_errors"] += 1
             continue
+        relative = path.relative_to(tasks_root)
+        # A task ID is local to its task list; multiple tasks from one list
+        # do not establish independent session spread. Preserve flat records.
+        if len(relative.parts) > 1:
+            evidence_id = f"list:{relative.parts[0]}"
+        else:
+            evidence_id = f"flat:{path.stem}"
         for text in extract_texts(data):
-            add_text(agg, "claude", path.stem, "claude-tasks", text, include_examples)
+            add_text(agg, "claude-task", evidence_id, "claude-tasks", text, include_examples)
             agg["totals"]["claude_task_texts"] += 1
     return agg
 

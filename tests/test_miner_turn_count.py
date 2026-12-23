@@ -131,6 +131,48 @@ class MinerTurnCountTest(unittest.TestCase):
                 ])
                 self.assertEqual(candidate["scope"], "cross-project")
 
+    def test_claude_task_records_preserve_task_list_spread(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            tasks = home / ".claude/tasks"
+
+            def write_task(relative):
+                path = tasks / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps({"summary": "review this PR"}), encoding="utf-8")
+
+            def mine():
+                completed = subprocess.run(
+                    [sys.executable, str(MINER), "--home", str(home), "--source", "claude", "--format", "json"],
+                    capture_output=True, text=True, check=True,
+                )
+                data = json.loads(completed.stdout)
+                category = next(c for c in data["categories"] if c["id"] == "pr_gate_merge")
+                candidate = next(c for c in data["candidates"] if c["skill"] == "github-closeout-audit")
+                return data, category, candidate
+
+            write_task("list-a/1.json")
+            write_task("list-a/2.json")
+            with self.subTest("multiple tasks in one list"):
+                data, category, candidate = mine()
+                self.assertEqual(data["totals"]["claude_task_texts"], 2)
+                self.assertEqual((category["messages"], category["sessions"], category["projects"]), (2, 1, 1))
+                self.assertEqual(candidate["sessions"], 1)
+
+            write_task("list-b/1.json")
+            write_task("list-b/2.json")
+            write_task("list-c/1.json")
+            with self.subTest("same task IDs in other lists"):
+                data, category, candidate = mine()
+                self.assertEqual((category["messages"], category["sessions"], category["projects"]), (5, 3, 1))
+                self.assertEqual(candidate["sessions"], 3)
+
+            write_task("1.json")
+            with self.subTest("legacy flat task record"):
+                data, category, candidate = mine()
+                self.assertEqual((category["messages"], category["sessions"], category["projects"]), (6, 4, 1))
+                self.assertEqual(candidate["scope"], "project-specific")
+
     def test_claude_text_blocks_count_as_one_user_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
