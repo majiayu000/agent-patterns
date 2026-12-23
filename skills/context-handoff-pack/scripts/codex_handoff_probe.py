@@ -86,6 +86,12 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
             }
         )
 
+    # A named rollout can be recovered even when its history rows are absent
+    # (for example, after a local history reset). Keep the evidence honest:
+    # metadata alone supplies the location, not inferred history or signals.
+    if session_id and session_id in meta:
+        events.setdefault(session_id, [])
+
     sessions = []
     for sid, rows in events.items():
         signal_counts = collections.Counter(signal for row in rows for signal in row["signals"])
