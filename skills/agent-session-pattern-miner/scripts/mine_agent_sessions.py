@@ -206,7 +206,8 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
 def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
     agg = empty_aggregate()
     claude = home / ".claude"
-    project_files = sorted((claude / "projects").glob("**/*.jsonl"))
+    projects_root = claude / "projects"
+    project_files = sorted(projects_root.glob("**/*.jsonl"))
     task_files = sorted((claude / "tasks").glob("**/*.json"))
     agg["sources"]["claude"] = {
         "project_jsonl_files": len(project_files),
@@ -214,8 +215,11 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
         "available": claude.exists(),
     }
     for path in project_files:
-        project = path.parent.name
-        session_id = path.stem
+        relative = path.relative_to(projects_root)
+        # Nested subagent logs belong to the enclosing project, not the
+        # immediate "subagents" directory. Their filenames can repeat.
+        project = relative.parts[0] if len(relative.parts) > 1 else projects_root.name
+        session_id = relative.as_posix()
         for row in iter_jsonl(path):
             if not is_user_record(row):
                 continue

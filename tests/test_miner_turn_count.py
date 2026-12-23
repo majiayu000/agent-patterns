@@ -13,6 +13,45 @@ MINER = ROOT / "skills/agent-session-pattern-miner/scripts/mine_agent_sessions.p
 
 
 class MinerTurnCountTest(unittest.TestCase):
+    def test_nested_claude_logs_preserve_project_and_session_spread(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+
+            def write_log(relative):
+                log = home / ".claude/projects" / relative
+                log.parent.mkdir(parents=True, exist_ok=True)
+                log.write_text(json.dumps({
+                    "type": "user", "message": {"role": "user", "content": "review this PR"}
+                }) + "\n", encoding="utf-8")
+
+            def mine():
+                completed = subprocess.run(
+                    [sys.executable, str(MINER), "--home", str(home), "--source", "claude", "--format", "json"],
+                    capture_output=True, text=True, check=True,
+                )
+                data = json.loads(completed.stdout)
+                category = next(c for c in data["categories"] if c["id"] == "pr_gate_merge")
+                candidate = next(c for c in data["candidates"] if c["skill"] == "github-closeout-audit")
+                return data, category, candidate
+
+            write_log("project-a/main.jsonl")
+            write_log("project-a/main/subagents/agent-1.jsonl")
+            with self.subTest("same project"):
+                data, category, candidate = mine()
+                self.assertEqual(data["top_projects"], [{"project": "project-a", "messages": 2}])
+                self.assertEqual((category["messages"], category["sessions"], category["projects"]), (2, 2, 1))
+                self.assertEqual(candidate["scope"], "project-specific")
+
+            write_log("project-b/main/subagents/agent-1.jsonl")
+            with self.subTest("same basename in another project"):
+                data, category, candidate = mine()
+                self.assertEqual((category["messages"], category["sessions"], category["projects"]), (3, 3, 2))
+                self.assertEqual(data["top_projects"], [
+                    {"project": "project-a", "messages": 2},
+                    {"project": "project-b", "messages": 1},
+                ])
+                self.assertEqual(candidate["scope"], "cross-project")
+
     def test_claude_text_blocks_count_as_one_user_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
