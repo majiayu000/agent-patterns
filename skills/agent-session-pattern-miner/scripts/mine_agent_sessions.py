@@ -9,7 +9,10 @@ import re
 from pathlib import Path
 from typing import Any
 
-from session_log_utils import iter_jsonl, load_codex_session_meta, redact_and_truncate, sanitize_output
+from session_log_utils import (
+    common_git_dir, discover_git_root, iter_jsonl, load_codex_session_meta,
+    redact_and_truncate, sanitize_output,
+)
 
 
 CATEGORY_SPECS = [
@@ -168,6 +171,30 @@ def merge_aggregate(target: dict[str, Any], source: dict[str, Any]) -> None:
         target["examples"][key].extend(values)
 
 
+def codex_project_identity(cwd: str) -> str:
+    """Group working directories by repository when local Git metadata is available."""
+    if not cwd:
+        return "unknown"
+    try:
+        path = Path(cwd).expanduser()
+        if not path.is_absolute() or not path.is_dir():
+            return cwd
+        root = discover_git_root(path.resolve())
+        if root is not None:
+            try:
+                git_dir = common_git_dir(root)
+                # Normal linked worktrees share the main checkout's .git directory.
+                if git_dir.name == ".git" and git_dir.is_dir():
+                    return str(git_dir.parent)
+            except (OSError, RuntimeError, ValueError):
+                pass
+            return str(root)
+    except (OSError, RuntimeError, ValueError):
+        pass
+    # Historical or non-Git cwd labels remain unchanged.
+    return cwd
+
+
 def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
     agg = empty_aggregate()
     codex = home / ".codex"
@@ -175,6 +202,13 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
     index_path = codex / "session_index.jsonl"
     rollout_paths = sorted((codex / "sessions").glob("**/rollout-*.jsonl"))
     session_meta = load_codex_session_meta(rollout_paths)
+    project_by_cwd: dict[str, str] = {}
+
+    def project_for(session_id: str) -> str:
+        cwd = session_meta.get(session_id, {}).get("cwd") or ""
+        if cwd not in project_by_cwd:
+            project_by_cwd[cwd] = codex_project_identity(cwd)
+        return project_by_cwd[cwd]
 
     agg["sources"]["codex"] = {
         "history": str(history_path),
@@ -188,7 +222,7 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         if not text.strip():
             continue
         session_id = str(row.get("session_id") or "codex-history")
-        project = session_meta.get(session_id, {}).get("cwd") or "unknown"
+        project = project_for(session_id)
         add_text(agg, "codex", session_id, project, text, include_examples)
         agg["totals"]["codex_history_rows"] += 1
 
@@ -197,7 +231,7 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         if not title.strip():
             continue
         session_id = str(row.get("id") or "codex-thread")
-        project = session_meta.get(session_id, {}).get("cwd") or "unknown"
+        project = project_for(session_id)
         add_text(agg, "codex", session_id, project, title, include_examples)
         agg["totals"]["codex_thread_titles"] += 1
     return agg
