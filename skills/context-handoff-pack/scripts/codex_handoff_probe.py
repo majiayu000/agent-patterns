@@ -75,8 +75,8 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
                 continue
             if not same_repository_scope(session_cwd, cwd):
                 continue
-        text = str(row.get("text") or "")
-        if not text.strip():
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
             continue
         events[sid].append(
             {
@@ -131,8 +131,8 @@ def load_titles(path: Path) -> dict[str, str]:
     titles: dict[str, str] = {}
     for row in iter_jsonl(path):
         sid = str(row.get("id") or "")
-        title = str(row.get("thread_name") or "")
-        if sid and title:
+        title = row.get("thread_name")
+        if sid and isinstance(title, str) and title.strip():
             titles[sid] = title
     return titles
 
