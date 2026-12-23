@@ -13,6 +13,85 @@ MINER = ROOT / "skills/agent-session-pattern-miner/scripts/mine_agent_sessions.p
 
 
 class MinerTurnCountTest(unittest.TestCase):
+    def test_codex_repo_nested_cwds_count_as_one_project(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            codex = home / ".codex"
+            sessions = codex / "sessions"
+            sessions.mkdir(parents=True)
+            repo = home / "repo"
+            child = repo / "packages" / "one"
+            child.mkdir(parents=True)
+            (repo / ".git" / "worktrees" / "linked").mkdir(parents=True)
+            linked = home / "linked"
+            linked.mkdir()
+            (linked / ".git").write_text(
+                f"gitdir: {repo / '.git' / 'worktrees' / 'linked'}\n", encoding="utf-8",
+            )
+            (repo / ".git" / "worktrees" / "linked" / "commondir").write_text("../..\n", encoding="utf-8")
+            other = home / "other"
+            (other / ".git").mkdir(parents=True)
+            nested_repo = repo / "independent"
+            (nested_repo / ".git").mkdir(parents=True)
+            plain = home / "plain-workspace"
+            plain.mkdir()
+            missing = home / "missing-repo"
+            missing_nested = repo / "deleted-independent-repo"
+            damaged = home / "damaged"
+            damaged.mkdir()
+            (damaged / ".git").write_text("gitdir: ../missing-repo/.git\n", encoding="utf-8")
+
+            def add_session(name, cwd):
+                (sessions / f"rollout-{name}.jsonl").write_text(json.dumps({
+                    "type": "session_meta", "payload": {"id": name, "cwd": str(cwd)}
+                }) + "\n", encoding="utf-8")
+                with (codex / "history.jsonl").open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"session_id": name, "text": "review this PR", "ts": 1}) + "\n")
+
+            def mine():
+                result = subprocess.run(
+                    [sys.executable, str(MINER), "--home", str(home), "--source", "codex", "--format", "json"],
+                    capture_output=True, text=True, check=True,
+                )
+                data = json.loads(result.stdout)
+                category = next(c for c in data["categories"] if c["id"] == "pr_gate_merge")
+                candidate = next(c for c in data["candidates"] if c["skill"] == "github-closeout-audit")
+                return data, category, candidate
+
+            add_session("root", repo)
+            add_session("nested", child)
+            add_session("linked", linked)
+            (codex / "session_index.jsonl").write_text(
+                json.dumps({"id": "nested", "thread_name": "review this PR"}) + "\n", encoding="utf-8",
+            )
+            with self.subTest("same repository"):
+                data, category, candidate = mine()
+                self.assertEqual(data["top_projects"], [{"project": str(repo), "messages": 4}])
+                self.assertEqual((category["messages"], category["sessions"], category["projects"]), (4, 3, 1))
+                self.assertEqual(candidate["scope"], "project-specific")
+
+            add_session("other", other)
+            add_session("plain", plain)
+            add_session("nested-independent", nested_repo)
+            add_session("missing", missing)
+            add_session("missing-nested", missing_nested)
+            add_session("damaged", damaged)
+            add_session("relative", "relative-workspace")
+            with self.subTest("distinct and non-git projects"):
+                data, category, candidate = mine()
+                self.assertEqual(data["top_projects"], [
+                    {"project": str(repo), "messages": 4},
+                    {"project": str(other), "messages": 1},
+                    {"project": str(plain), "messages": 1},
+                    {"project": str(nested_repo), "messages": 1},
+                    {"project": str(missing), "messages": 1},
+                    {"project": str(missing_nested), "messages": 1},
+                    {"project": str(damaged), "messages": 1},
+                    {"project": "relative-workspace", "messages": 1},
+                ])
+                self.assertEqual((category["messages"], category["sessions"], category["projects"]), (11, 10, 8))
+                self.assertEqual(candidate["scope"], "cross-project")
+
     def test_nested_claude_logs_preserve_project_and_session_spread(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
