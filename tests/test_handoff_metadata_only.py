@@ -104,3 +104,41 @@ class HandoffMetadataOnlyTest(unittest.TestCase):
             all_sessions = run(8)["sessions"]
             self.assertEqual([s["session_id"] for s in all_sessions],
                              ["offset-newer", "fraction", "whole", "offset-older", "invalid", "missing"])
+
+    def test_reordered_history_uses_actual_latest_event_and_recent_text(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            sessions = home / '.codex/sessions'
+            sessions.mkdir(parents=True)
+            project = home / 'project'
+            project.mkdir()
+            for sid in ('newest', 'other'):
+                (sessions / f'rollout-{sid}.jsonl').write_text(json.dumps({
+                    'type': 'session_meta', 'payload': {'id': sid, 'cwd': str(project)}
+                }) + '\n')
+            records = [
+                ('newest', '2026-05-01T12:30:00Z', 'latest'),
+                ('newest', '2026-05-01T12:15:00Z', 'middle'),
+                ('newest', '2026-05-01T13:00:00+02:00', 'oldest'),
+                ('newest', 'not-a-timestamp', 'unknown'),
+                ('other', '2026-05-01T12:20:00Z', 'other project request'),
+            ]
+            (home / '.codex/history.jsonl').write_text(''.join(json.dumps({
+                'session_id': sid, 'text': text, 'timestamp': stamp,
+            }) + '\n' for sid, stamp, text in records))
+            def run(include_text: bool) -> dict:
+                cmd = [sys.executable, str(PROBE), '--home', str(home), '--cwd', str(project),
+                       '--limit', '1', '--format', 'json']
+                if include_text:
+                    cmd.append('--include-text')
+                return json.loads(subprocess.run(cmd, check=True, capture_output=True, text=True).stdout)
+            for include_text in (False, True):
+                with self.subTest(include_text=include_text):
+                    result = run(include_text)
+                    self.assertEqual(result['matching_sessions'], 2)
+                    session = result['sessions'][0]
+                    self.assertEqual(session['session_id'], 'newest')
+                    self.assertEqual(session['updated_at'], '2026-05-01T12:30:00Z')
+                    self.assertEqual(session['history_rows'], 4)
+                    self.assertEqual([entry['text'] for entry in session['recent']],
+                                     ['oldest', 'middle', 'latest'] if include_text else [])
