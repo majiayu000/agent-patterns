@@ -58,6 +58,18 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
     index_path = codex / "session_index.jsonl"
     rollout_paths = sorted((codex / "sessions").glob("**/rollout-*.jsonl"))
     meta = load_codex_session_meta(rollout_paths)
+    # Codex moves archived sessions out of the active sessions directory.
+    # Only inspect an archive candidate for an explicitly named session,
+    # keeping ordinary repository probes and active-session precedence intact.
+    if session_id and session_id not in meta:
+        archive_paths = sorted(
+            path for path in (codex / "archived_sessions").glob("rollout-*.jsonl")
+            if path.name.endswith(f"-{session_id}.jsonl")
+        )
+        rollout_paths.extend(archive_paths)
+        archived = load_codex_session_meta(archive_paths)
+        if session_id in archived:
+            meta[session_id] = archived[session_id]
     titles = load_titles(index_path)
     events: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
 

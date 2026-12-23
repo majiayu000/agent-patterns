@@ -142,3 +142,56 @@ class HandoffMetadataOnlyTest(unittest.TestCase):
                     self.assertEqual(session['history_rows'], 4)
                     self.assertEqual([entry['text'] for entry in session['recent']],
                                      ['oldest', 'middle', 'latest'] if include_text else [])
+
+    def test_named_archived_rollout_recovers_location_without_widening_scope(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            codex = home / ".codex"
+            archive = codex / "archived_sessions"
+            archive.mkdir(parents=True)
+            project = home / "archived-project"
+            project.mkdir()
+            other = home / "current-project"
+            other.mkdir()
+            path = archive / "rollout-2026-05-01T12-00-00-wanted.jsonl"
+            record = {
+                "type": "session_meta", "timestamp": "2026-05-01T12:00:00Z",
+                "payload": {"id": "wanted", "cwd": str(project)},
+            }
+            path.write_text(json.dumps(record) + "\n")
+            (archive / "rollout-2026-05-02T12-00-00-unrelated.jsonl").write_text(
+                json.dumps({"type": "session_meta", "payload": {"id": "unrelated", "cwd": str(other)}}) + "\n"
+            )
+
+            def run(*args):
+                output = subprocess.run([
+                    sys.executable, str(PROBE), "--home", str(home),
+                    "--cwd", str(other), "--format", "json", *args,
+                ], check=True, capture_output=True, text=True)
+                return json.loads(output.stdout)
+
+            result = run("--session-id", "wanted")
+            self.assertEqual(result["matching_sessions"], 1)
+            session = result["sessions"][0]
+            self.assertEqual(session["rollout"], str(path))
+            self.assertEqual(session["cwd"], str(project))
+            self.assertEqual(session["updated_at"], record["timestamp"])
+            self.assertEqual(session["history_rows"], 0)
+            self.assertEqual(session["signals"], {})
+            self.assertEqual(result["sources"]["rollout_files"], 1)
+
+            (codex / "history.jsonl").write_text(json.dumps({
+                "session_id": "wanted", "text": "continue pytest", "ts": 1777636800,
+            }) + "\n")
+            session = run("--session-id", "wanted")["sessions"][0]
+            self.assertEqual(session["rollout"], str(path))
+            self.assertEqual(session["history_rows"], 1)
+            self.assertEqual(run()["matching_sessions"], 0)
+
+            live = codex / "sessions"
+            live.mkdir()
+            live_path = live / path.name
+            live_path.write_text(json.dumps(record) + "\n")
+            result = run("--session-id", "wanted")
+            self.assertEqual(result["sessions"][0]["rollout"], str(live_path))
+            self.assertEqual(result["sources"]["rollout_files"], 1)

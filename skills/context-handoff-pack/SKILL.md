@@ -129,4 +129,4 @@ It is intentionally lightweight so it can be embedded or referenced from flowgua
 
 ## Resources
 
-- `scripts/codex_handoff_probe.py`: aggregate local Codex history for the current cwd without printing raw text by default. Pass `--session-id` to fetch one session by id across repository scope.
+- `scripts/codex_handoff_probe.py`: aggregate local Codex history for the current cwd without printing raw text by default. Pass `--session-id` to fetch one session by id across repository scope, including an archived rollout when the session is no longer active.
