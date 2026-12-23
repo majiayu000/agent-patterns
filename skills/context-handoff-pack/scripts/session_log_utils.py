@@ -74,7 +74,7 @@ def iter_jsonl(path: Path) -> Iterable[dict[str, Any]]:
     if not path.exists():
         return
     try:
-        with path.open("r", encoding="utf-8", errors="replace") as handle:
+        with path.open("r", encoding="utf-8-sig", errors="replace") as handle:
             for line in handle:
                 line = line.strip()
                 if not line:
@@ -93,7 +93,7 @@ def load_codex_session_meta(paths: Iterable[Path], max_header_lines: int = 80) -
     meta: dict[str, dict[str, str]] = {}
     for path in paths:
         try:
-            with path.open("r", encoding="utf-8", errors="replace") as handle:
+            with path.open("r", encoding="utf-8-sig", errors="replace") as handle:
                 for _, line in zip(range(max_header_lines), handle):
                     try:
                         row = json.loads(line)

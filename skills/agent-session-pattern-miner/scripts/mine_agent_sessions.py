@@ -266,7 +266,7 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
                 agg["totals"]["claude_user_messages"] += 1
     for path in task_files:
         try:
-            data = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            data = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
         except (OSError, ValueError, RecursionError):
             agg["totals"]["claude_task_parse_errors"] += 1
             continue
