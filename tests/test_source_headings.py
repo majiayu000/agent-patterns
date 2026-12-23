@@ -83,3 +83,22 @@ class SourceHeadings(unittest.TestCase):
                 text = self.original.replace("## Workflow (When Using This Pattern)", example)
                 result = self.check(text, "validate")
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_preformatted_examples_do_not_supply_workflow_heading(self):
+        for example in ("<pre>\n## Workflow\n</pre>",
+                        '  <PRE class="example">\n## Workflow\n</PRE>',
+                        "<pre>\n## Workflow"):
+            with self.subTest(example=example):
+                source = self.original.replace("## Workflow (When Using This Pattern)", example)
+                result = self.check(source, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("missing required section: ## Workflow", result.stderr)
+
+    def test_preformatted_examples_preserve_following_workflow_heading(self):
+        for example in ("<pre>example</pre>\n## Workflow",
+                        "<PRE>\nexample\n</PRE>\n## Workflow",
+                        "```html\n<pre>\n```\n## Workflow"):
+            with self.subTest(example=example):
+                source = self.original.replace("## Workflow (When Using This Pattern)", example)
+                result = self.check(source, "validate")
+                self.assertEqual(result.returncode, 0, result.stderr)
