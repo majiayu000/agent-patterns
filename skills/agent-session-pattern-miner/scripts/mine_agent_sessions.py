@@ -219,8 +219,11 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
         for row in iter_jsonl(path):
             if not is_user_record(row):
                 continue
-            for text in extract_texts(row, skip_non_human_content=True):
-                add_text(agg, "claude", session_id, project, text, include_examples)
+            # One user record can split its message across multiple text blocks.
+            # Classify the complete human message once, not each block separately.
+            parts = extract_texts(row, skip_non_human_content=True)
+            if parts:
+                add_text(agg, "claude", session_id, project, "\n".join(parts), include_examples)
                 agg["totals"]["claude_user_messages"] += 1
     for path in task_files:
         try:
