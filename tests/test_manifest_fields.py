@@ -62,6 +62,38 @@ class ManifestFields(unittest.TestCase):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(result.stdout, "")
 
+    def test_wrong_skill_folder_does_not_publish_a_misleading_catalog_row(self):
+        # A copied manifest can retain its old skill name while its location
+        # has already changed. The index must not point readers at the other skill.
+        skills = Path(__file__).resolve().parents[1] / "skills"
+        other = self.manifest.parents[2] / "ci-failure-diagnosis"
+        (other / "references").mkdir(parents=True)
+        shutil.copyfile(skills / other.name / "SKILL.md", other / "SKILL.md")
+        shutil.copyfile(skills / other.name / "references/pattern-manifest.json",
+                        other / "references/pattern-manifest.json")
+
+        manifest = dict(self.valid, skill=other.name, tags=["folder-fixture"])
+        for args in (("list",), ("search", "folder-fixture"),
+                     ("show", self.valid["id"])):
+            with self.subTest(command=args):
+                result = self.cli(manifest, *args)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(str(self.manifest), result.stderr)
+                self.assertIn("skill field must match folder name: skill-lifeguard", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+        invalid = self.cli(manifest, "validate")
+        self.assertEqual(invalid.returncode, 1)
+        self.assertIn("skill field must match folder name: skill-lifeguard", invalid.stderr)
+        for args in (("list",), ("search", "folder-fixture"),
+                     ("show", self.valid["id"]), ("validate",)):
+            with self.subTest(control=args):
+                valid = self.cli(dict(manifest, skill=self.valid["skill"]), *args)
+                self.assertEqual(valid.returncode, 0, valid.stderr)
+                if args[0] != "validate":
+                    self.assertIn(self.valid["id"], valid.stdout)
+
     def test_valid_search_and_boolean_false(self):
         manifest = dict(self.valid, tags=["catalog-fixture"], requires_human_gate=False)
         self.assertEqual(self.cli(manifest, "validate").returncode, 0)
