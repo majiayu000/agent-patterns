@@ -213,6 +213,9 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
     agg["sources"]["codex"] = {
         "history": str(history_path),
         "session_index": str(index_path),
+        "history_available": history_path.is_file(),
+        "session_index_available": index_path.is_file(),
+        "rollouts_available": (codex / "sessions").is_dir(),
         "rollout_files": len(rollout_paths),
         "session_meta": len(session_meta),
         "available": codex.exists(),
@@ -247,6 +250,8 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
     agg["sources"]["claude"] = {
         "project_jsonl_files": len(project_files),
         "task_json_files": len(task_files),
+        "projects_available": projects_root.is_dir(),
+        "tasks_available": tasks_root.is_dir(),
         "available": claude.exists(),
     }
     for path in project_files:
@@ -396,6 +401,19 @@ def print_mining_text(result: dict[str, Any]) -> None:
     print("Agent session pattern mining")
     print(f"home: {result['home']}")
     print(f"texts: {totals.get('texts', 0)}")
+    print("")
+    print("Sources (path presence)")
+    source_labels = {
+        "codex": (
+            ("history_available", "Codex history"),
+            ("session_index_available", "Codex session index"),
+            ("rollouts_available", "Codex rollouts"),
+        ),
+        "claude": (("projects_available", "Claude projects"), ("tasks_available", "Claude tasks")),
+    }
+    for name, source in result["sources"].items():
+        for field, label in source_labels[name]:
+            print(f"- {label}: {'present' if source[field] else 'unavailable'}")
     print("")
     print("Top categories")
     for category in result["categories"][:15]:
