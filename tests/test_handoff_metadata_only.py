@@ -195,3 +195,41 @@ class HandoffMetadataOnlyTest(unittest.TestCase):
             result = run("--session-id", "wanted")
             self.assertEqual(result["sessions"][0]["rollout"], str(live_path))
             self.assertEqual(result["sources"]["rollout_files"], 1)
+
+    def test_epoch_timestamp_not_replaced_by_fallback_or_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            codex = home / ".codex"
+            sessions = codex / "sessions"
+            sessions.mkdir(parents=True)
+            project = home / "project"
+            project.mkdir()
+            for sid in ("epoch", "earlier", "zero-only", "fallback-zero", "float-zero"):
+                (sessions / f"rollout-{sid}.jsonl").write_text(json.dumps({
+                    "type": "session_meta",
+                    "timestamp": "2026-05-01T00:00:00Z",
+                    "payload": {"id": sid, "cwd": str(project)},
+                }) + "\n", encoding="utf-8")
+            rows = [
+                {"session_id": "epoch", "text": "absent", "ts": None, "timestamp": -2},
+                {"session_id": "epoch", "text": "blank", "ts": "", "timestamp": -1},
+                {"session_id": "epoch", "text": "zero", "ts": 0, "timestamp": 100},
+                {"session_id": "earlier", "text": "prior", "ts": -1},
+                {"session_id": "zero-only", "text": "only", "ts": 0},
+                {"session_id": "fallback-zero", "text": "fallback", "timestamp": 0},
+                {"session_id": "float-zero", "text": "float", "ts": 0.0, "timestamp": 100},
+            ]
+            (codex / "history.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            result = json.loads(subprocess.check_output([
+                sys.executable, str(PROBE), "--home", str(home), "--cwd", str(project),
+                "--include-text", "--format", "json",
+            ], text=True))
+            self.assertEqual([s["session_id"] for s in result["sessions"]],
+                             ["epoch", "zero-only", "fallback-zero", "float-zero", "earlier"])
+            sessions_by_id = {s["session_id"]: s for s in result["sessions"]}
+            for sid in ("epoch", "zero-only", "fallback-zero", "float-zero"):
+                self.assertEqual(sessions_by_id[sid]["updated_at"], "1970-01-01T00:00:00+00:00")
+                self.assertEqual(sessions_by_id[sid]["recent"][-1]["ts"], 0)
+            self.assertEqual([e["ts"] for e in sessions_by_id["epoch"]["recent"]], [-2, -1, 0])
+            self.assertEqual(sessions_by_id["earlier"]["updated_at"], "1969-12-31T23:59:59+00:00")
