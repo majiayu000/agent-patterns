@@ -92,7 +92,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
             continue
         events[sid].append(
             {
-                "ts": row.get("ts") or row.get("timestamp") or "",
+                "ts": history_timestamp(row),
                 "signals": classify_probe_signals(text),
                 "text": redact_and_truncate(text, 240) if include_text else None,
             }
@@ -151,6 +151,15 @@ def load_titles(path: Path) -> dict[str, str]:
 
 def classify_probe_signals(text: str) -> list[str]:
     return [name for name, regex in COMPILED_SIGNALS if regex.search(text)]
+
+
+def history_timestamp(row: dict[str, Any]) -> Any:
+    # The Unix epoch is valid evidence, rather than a missing timestamp.
+    for key in ("ts", "timestamp"):
+        value = row.get(key)
+        if value or (type(value) in (int, float) and value == 0):
+            return value
+    return ""
 
 
 def chronological_key(value: str) -> dt.datetime:
