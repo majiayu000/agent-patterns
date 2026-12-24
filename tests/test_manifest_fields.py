@@ -124,6 +124,34 @@ class ManifestFields(unittest.TestCase):
                 self.assertIn(f"{self.manifest}: manifest is not valid UTF-8", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
+    def test_escaped_unpaired_surrogate_is_not_valid_catalog_content(self):
+        for field, value in (
+            ("title", "Broken\ud800"), ("summary", "Broken\udfff"),
+            ("category", "\ud800"), ("tags", ["valid", "\udfff"]),
+            ("capabilities", ["\ud800"]), ("\udfff", True),
+        ):
+            manifest = dict(self.valid)
+            manifest[field] = value
+            for command in (("validate",), ("list",), ("search", "Broken"),
+                            ("show", self.valid["id"])):
+                with self.subTest(field=repr(field), command=command):
+                    result = self.cli(manifest, *command)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(f"{self.manifest.resolve()}: manifest contains an unpaired Unicode surrogate",
+                                  result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+
+    def test_valid_supplementary_unicode_manifest(self):
+        manifest = dict(self.valid, title="Palette 🎨", summary="Palette 🎨",
+                        tags=["🎨"], capabilities=["🎨"])
+        for command in (("validate",), ("list",), ("search", "🎨"),
+                        ("show", self.valid["id"])):
+            result = self.cli(manifest, *command)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            if command[0] != "validate":
+                self.assertIn("🎨", result.stdout)
+
     def test_duplicate_manifest_field_does_not_silently_override_metadata(self):
         raw = json.dumps(self.valid)
         self.manifest.write_text(raw[:-1] + ', "title": "Replacement title"}', encoding="utf-8")

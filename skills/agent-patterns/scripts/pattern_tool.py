@@ -84,10 +84,28 @@ def main(argv: list[str] | None = None) -> int:
 def manifest_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     fields: dict[str, Any] = {}
     for name, value in pairs:
+        validate_unicode_scalars(name)
         if name in fields:
             raise PatternToolError(f"duplicate manifest field: {name}")
         fields[name] = value
     return fields
+
+
+def validate_unicode_scalars(value: Any) -> None:
+    """JSON escapes can decode to lone surrogates even in UTF-8 files."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError as exc:
+                raise PatternToolError("manifest contains an unpaired Unicode surrogate") from exc
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
 
 
 def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
@@ -99,6 +117,7 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
         try:
             # Strip an optional UTF-8 signature before parsing JSON.
             data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=manifest_object)
+            validate_unicode_scalars(data)
         except PatternToolError as exc:
             raise PatternToolError(f"{path}: {exc}") from exc
         except UnicodeDecodeError as exc:
