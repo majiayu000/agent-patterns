@@ -105,12 +105,13 @@ def load_codex_session_meta(paths: Iterable[Path], max_header_lines: int = 80) -
                     if not isinstance(payload, dict):
                         continue
                     session_id = str(payload.get("id") or "")
-                    if session_id:
-                        meta[session_id] = {
-                            "cwd": str(payload.get("cwd") or ""),
-                            "timestamp": str(row.get("timestamp") or ""),
-                            "path": str(path),
-                        }
+                    if not session_id:
+                        continue
+                    meta[session_id] = {
+                        "cwd": str(payload.get("cwd") or ""),
+                        "timestamp": str(row.get("timestamp") or ""),
+                        "path": str(path),
+                    }
                     break
         except OSError:
             continue
