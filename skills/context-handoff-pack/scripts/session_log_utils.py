@@ -231,8 +231,9 @@ def utc_iso_from_timestamp(value: Any) -> str:
     if value is None or value == "":
         return ""
     if isinstance(value, (int, float)):
-        timestamp = value / 1000 if value > 10_000_000_000 else value
         try:
+            # Unit conversion can also overflow for imported large integers.
+            timestamp = value / 1000 if value > 10_000_000_000 else value
             return dt.datetime.fromtimestamp(timestamp, dt.timezone.utc).isoformat()
         except (OSError, OverflowError, ValueError):
             return str(value)
