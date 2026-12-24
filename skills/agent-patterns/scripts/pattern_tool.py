@@ -111,11 +111,11 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
         for key in data:
             if key.startswith("_"):
                 raise PatternToolError(f"{path}: unexpected manifest field: {key}")
+        skill_dir = path.parents[1]
         if not allow_invalid:
-            errors = validate_manifest_fields(data)
+            errors = validate_manifest_fields(data, skill_dir=skill_dir)
             if errors:
                 raise PatternToolError(f"{path}: " + "; ".join(errors))
-        skill_dir = path.parents[1]
         data["_manifest_path"] = str(path)
         data["_skill_dir"] = str(skill_dir)
         data["_skill_path"] = str(skill_dir / "SKILL.md")
@@ -209,7 +209,7 @@ def find_pattern(pattern_id: str) -> dict[str, Any]:
     raise PatternToolError(f"pattern not found: {pattern_id}")
 
 
-def validate_manifest_fields(pattern: dict[str, Any]) -> list[str]:
+def validate_manifest_fields(pattern: dict[str, Any], *, skill_dir: Path | None = None) -> list[str]:
     errors: list[str] = []
     manifest_keys = {key for key in pattern if not key.startswith("_")}
     for field in sorted(REQUIRED_MANIFEST_FIELDS - manifest_keys):
@@ -226,6 +226,8 @@ def validate_manifest_fields(pattern: dict[str, Any]) -> list[str]:
     skill = pattern.get("skill")
     if not isinstance(skill, str) or not re.fullmatch(r"[a-z0-9-]+", skill):
         errors.append("skill must contain only lowercase letters, digits and hyphens")
+    if skill_dir is not None and skill != skill_dir.name:
+        errors.append(f"skill field must match folder name: {skill_dir.name}")
     for field in ("title", "summary", "category"):
         value = pattern.get(field)
         if not isinstance(value, str) or not value.strip():
@@ -253,11 +255,9 @@ def validate_manifest_fields(pattern: dict[str, Any]) -> list[str]:
 
 
 def validate_pattern(pattern: dict[str, Any]) -> list[str]:
-    errors = validate_manifest_fields(pattern)
     skill_dir = Path(pattern.get("_skill_dir", ""))
     skill_path = Path(pattern.get("_skill_path", ""))
-    if pattern.get("skill") != skill_dir.name:
-        errors.append(f"skill field must match folder name: {skill_dir.name}")
+    errors = validate_manifest_fields(pattern, skill_dir=skill_dir)
     errors.extend(validate_source_skill(skill_path, str(pattern.get("skill", ""))))
     return errors
 
