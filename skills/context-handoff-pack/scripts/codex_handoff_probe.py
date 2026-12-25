@@ -103,15 +103,30 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
     if session_id and session_id in meta:
         events.setdefault(session_id, SessionEvidence(include_text))
 
-    sessions = []
-    for sid, evidence in events.items():
+    # Select session identities before creating summaries and recent-row
+    # lists. For a small positive limit, keep only that many ordering keys;
+    # retain the existing negative-limit slicing and stable timestamp ties.
+    def updated_at(sid: str) -> str:
+        return events[sid].latest or meta.get(sid, {}).get("timestamp", "")
+
+    def order_key(sid: str) -> dt.datetime:
+        return chronological_key(updated_at(sid))
+
+    if limit >= 0:
+        selected_ids = heapq.nlargest(limit, events, key=order_key)
+    else:
+        selected_ids = sorted(events, key=order_key, reverse=True)[:limit]
+
+    selected = []
+    for sid in selected_ids:
+        evidence = events[sid]
         meta_row = meta.get(sid, {})
-        sessions.append(
+        selected.append(
             {
                 "session_id": sid,
                 "cwd": meta_row.get("cwd", ""),
                 "rollout": meta_row.get("path", ""),
-                "updated_at": evidence.latest or meta_row.get("timestamp", ""),
+                "updated_at": updated_at(sid),
                 "history_rows": evidence.count,
                 "signals": dict(evidence.signals.most_common()),
                 "thread_title": None,
@@ -119,8 +134,6 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
             }
         )
 
-    sessions.sort(key=lambda item: chronological_key(item["updated_at"]), reverse=True)
-    selected = sessions[:limit]
     # Titles are only returned for visible sessions with text enabled.
     if include_text and selected:
         titles = load_titles(index_path, {item["session_id"] for item in selected})
@@ -138,7 +151,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
             "rollout_files": len(rollout_paths),
             "session_meta": len(meta),
         },
-        "matching_sessions": len(sessions),
+        "matching_sessions": len(events),
         "sessions": selected,
     }
     return sanitize_output(result)
