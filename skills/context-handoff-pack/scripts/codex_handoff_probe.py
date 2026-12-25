@@ -73,6 +73,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
             meta[session_id] = archived[session_id]
     titles = load_titles(index_path)
     events: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    scope_matches: dict[str, bool] = {}
 
     for row in iter_jsonl(history_path):
         sid = str(row.get("session_id") or "")
@@ -86,7 +87,9 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
         if not session_id:
             if not cwd or not session_cwd:
                 continue
-            if not same_repository_scope(session_cwd, cwd):
+            if session_cwd not in scope_matches:
+                scope_matches[session_cwd] = same_repository_scope(session_cwd, cwd)
+            if not scope_matches[session_cwd]:
                 continue
         text = row.get("text")
         if not isinstance(text, str) or not text.strip():
