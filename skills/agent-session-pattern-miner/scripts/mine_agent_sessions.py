@@ -397,24 +397,24 @@ def is_user_record(row: dict[str, Any]) -> bool:
 
 def extract_texts(value: Any, skip_non_human_content: bool = False) -> list[str]:
     texts: list[str] = []
-    if isinstance(value, str):
-        if value.strip():
-            texts.append(value)
-    elif isinstance(value, list):
-        for item in value:
-            texts.extend(extract_texts(item, skip_non_human_content))
-    elif isinstance(value, dict):
-        content_type = str(value.get("type") or "").lower()
-        if skip_non_human_content and content_type in {"tool_result", "tool_use", "image", "document"}:
-            return texts
-        for key in ("text", "input_text", "content", "prompt", "summary", "thread_name"):
-            if key in value:
-                texts.extend(extract_texts(value[key], skip_non_human_content))
-        if "message" in value:
-            texts.extend(extract_texts(value["message"], skip_non_human_content))
-        if "payload" in value:
-            texts.extend(extract_texts(value["payload"], skip_non_human_content))
+    collect_texts(value, skip_non_human_content, texts)
     return texts
+
+
+def collect_texts(node: Any, skip_non_human_content: bool, texts: list[str]) -> None:
+    if isinstance(node, str):
+        if node.strip():
+            texts.append(node)
+    elif isinstance(node, list):
+        for item in node:
+            collect_texts(item, skip_non_human_content, texts)
+    elif isinstance(node, dict):
+        content_type = str(node.get("type") or "").lower()
+        if skip_non_human_content and content_type in {"tool_result", "tool_use", "image", "document"}:
+            return
+        for key in ("text", "input_text", "content", "prompt", "summary", "thread_name", "message", "payload"):
+            if key in node:
+                collect_texts(node[key], skip_non_human_content, texts)
 
 
 def print_mining_text(result: dict[str, Any]) -> None:
