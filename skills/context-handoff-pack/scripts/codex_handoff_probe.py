@@ -71,7 +71,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
         archived = load_codex_session_meta(archive_paths)
         if session_id in archived:
             meta[session_id] = archived[session_id]
-    events: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    events: dict[str, SessionEvidence] = {}
     scope_matches: dict[str, bool] = {}
 
     for row in iter_jsonl(history_path):
@@ -93,35 +93,29 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
         text = row.get("text")
         if not isinstance(text, str) or not text.strip():
             continue
-        events[sid].append(
-            {
-                "ts": history_timestamp(row),
-                "signals": classify_probe_signals(text),
-                "text": redact_and_truncate(text, 240) if include_text else None,
-            }
-        )
+        if sid not in events:
+            events[sid] = SessionEvidence(include_text)
+        events[sid].add(history_timestamp(row), text)
 
     # A named rollout can be recovered even when its history rows are absent
     # (for example, after a local history reset). Keep the evidence honest:
     # metadata alone supplies the location, not inferred history or signals.
     if session_id and session_id in meta:
-        events.setdefault(session_id, [])
+        events.setdefault(session_id, SessionEvidence(include_text))
 
     sessions = []
-    for sid, rows in events.items():
-        signal_counts = collections.Counter(signal for row in rows for signal in row["signals"])
+    for sid, evidence in events.items():
         meta_row = meta.get(sid, {})
-        updated_at, recent = summarize_event_times(rows, include_text)
         sessions.append(
             {
                 "session_id": sid,
                 "cwd": meta_row.get("cwd", ""),
                 "rollout": meta_row.get("path", ""),
-                "updated_at": updated_at or meta_row.get("timestamp", ""),
-                "history_rows": len(rows),
-                "signals": dict(signal_counts.most_common()),
+                "updated_at": evidence.latest or meta_row.get("timestamp", ""),
+                "history_rows": evidence.count,
+                "signals": dict(evidence.signals.most_common()),
                 "thread_title": None,
-                "recent": recent,
+                "recent": [entry[2] for entry in sorted(evidence.recent)],
             }
         )
 
@@ -189,31 +183,45 @@ def chronological_key(value: str) -> dt.datetime:
         return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
 
-def summarize_event_times(
-    rows: list[dict[str, Any]], include_text: bool
-) -> tuple[str, list[dict[str, Any]]]:
-    # Choose the latest nonempty timestamp, preferring the last history row
-    # on ties. The recent excerpts include missing timestamps, just as the
-    # previous stable sort did, and need only the three largest keys.
-    latest = ""
-    latest_key = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
-    recent: list[tuple[dt.datetime, int, dict[str, Any]]] = []
-    for index, row in enumerate(rows):
-        value = row.get("ts")
+class SessionEvidence:
+    """Keep the history totals and at most three redacted recent rows."""
+
+    def __init__(self, include_text: bool) -> None:
+        self.include_text = include_text
+        self.count = 0
+        self.signals: collections.Counter[str] = collections.Counter()
+        self.latest = ""
+        self.latest_key = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+        self.recent: list[tuple[dt.datetime, int, dict[str, Any]]] = []
+
+    def add(self, value: Any, text: str) -> None:
+        index = self.count
+        self.count += 1
+        signals = classify_probe_signals(text)
+        self.signals.update(signals)
         present = value is not None and value != ""
-        if not present and not include_text:
-            continue
+        if not present and not self.include_text:
+            return
         stamp = utc_iso_from_timestamp(value)
         key = chronological_key(stamp)
-        if present and key >= latest_key:
-            latest, latest_key = stamp, key
-        if include_text:
-            entry = (key, index, row)
-            if len(recent) < 3:
-                heapq.heappush(recent, entry)
-            elif entry > recent[0]:
-                heapq.heapreplace(recent, entry)
-    return latest, [entry[2] for entry in sorted(recent)]
+        # Prefer the last history row on equal timestamps, including unknown
+        # timestamp keys. Keep only nonempty timestamps for the summary.
+        if present and key >= self.latest_key:
+            self.latest, self.latest_key = stamp, key
+        if not self.include_text:
+            return
+        if len(self.recent) == 3 and (key, index) <= self.recent[0][:2]:
+            return
+        # No unredacted text is retained, and rows which cannot appear in
+        # the recent excerpts need not be redacted or copied.
+        entry = (key, index, {
+            "ts": value, "signals": signals,
+            "text": redact_and_truncate(text, 240),
+        })
+        if len(self.recent) < 3:
+            heapq.heappush(self.recent, entry)
+        else:
+            heapq.heapreplace(self.recent, entry)
 
 
 def print_probe_text(result: dict[str, Any]) -> None:
