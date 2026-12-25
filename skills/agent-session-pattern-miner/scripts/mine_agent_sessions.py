@@ -111,11 +111,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def mine(home: Path, source: str, include_examples: bool, limit_projects: int) -> dict[str, Any]:
-    aggregate = empty_aggregate()
+    # Each miner returns a fresh aggregate owned by this invocation. Reuse
+    # the first source directly rather than copying all of its sets/counters.
     if source in {"codex", "both"}:
-        merge_aggregate(aggregate, mine_codex(home, include_examples))
-    if source in {"claude", "both"}:
-        merge_aggregate(aggregate, mine_claude(home, include_examples))
+        aggregate = mine_codex(home, include_examples)
+        if source == "both":
+            merge_aggregate(aggregate, mine_claude(home, include_examples))
+    elif source == "claude":
+        aggregate = mine_claude(home, include_examples)
+    else:
+        aggregate = empty_aggregate()
 
     categories = []
     for name, count in aggregate["category_counts"].most_common():
