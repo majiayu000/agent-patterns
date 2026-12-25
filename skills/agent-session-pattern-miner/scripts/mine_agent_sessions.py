@@ -305,10 +305,14 @@ def extract_task_texts(data: Any) -> list[str]:
 def add_text(agg: dict[str, Any], source: str, session_id: str, project: str, text: str, include_examples: bool) -> None:
     agg["totals"]["texts"] += 1
     agg["project_counts"][project] += 1
+    categories = classify_categories(text)
+    if not categories:
+        return
+    session_key = f"{source}:{session_id}"
     excerpt = None
-    for category in classify_categories(text):
+    for category in categories:
         agg["category_counts"][category] += 1
-        agg["category_sessions"][category].add(f"{source}:{session_id}")
+        agg["category_sessions"][category].add(session_key)
         agg["category_projects"][category].add(project)
         if include_examples and len(agg["examples"][category]) < 3:
             if excerpt is None:
