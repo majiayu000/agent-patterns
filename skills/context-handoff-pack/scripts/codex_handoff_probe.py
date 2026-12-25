@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import collections
 import datetime as dt
+import heapq
 import json
 import re
 from pathlib import Path
@@ -109,16 +110,17 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
         signal_counts = collections.Counter(signal for row in rows for signal in row["signals"])
         meta_row = meta.get(sid, {})
         title = titles.get(sid)
+        updated_at, recent = summarize_event_times(rows, include_text)
         sessions.append(
             {
                 "session_id": sid,
                 "cwd": meta_row.get("cwd", ""),
                 "rollout": meta_row.get("path", ""),
-                "updated_at": latest_probe_ts(rows) or meta_row.get("timestamp", ""),
+                "updated_at": updated_at or meta_row.get("timestamp", ""),
                 "history_rows": len(rows),
                 "signals": dict(signal_counts.most_common()),
                 "thread_title": redact_and_truncate(title, 240) if include_text and title else None,
-                "recent": sorted(rows, key=event_time_key)[-3:] if include_text else [],
+                "recent": recent,
             }
         )
 
@@ -177,15 +179,31 @@ def chronological_key(value: str) -> dt.datetime:
         return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
 
 
-def event_time_key(row: dict[str, Any]) -> dt.datetime:
-    return chronological_key(utc_iso_from_timestamp(row.get("ts")))
-
-
-def latest_probe_ts(rows: list[dict[str, Any]]) -> str:
-    values = [row.get("ts") for row in rows if row.get("ts") is not None and row.get("ts") != ""]
-    if not values:
-        return ""
-    return utc_iso_from_timestamp(max(reversed(values), key=lambda value: chronological_key(utc_iso_from_timestamp(value))))
+def summarize_event_times(
+    rows: list[dict[str, Any]], include_text: bool
+) -> tuple[str, list[dict[str, Any]]]:
+    # Choose the latest nonempty timestamp, preferring the last history row
+    # on ties. The recent excerpts include missing timestamps, just as the
+    # previous stable sort did, and need only the three largest keys.
+    latest = ""
+    latest_key = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    recent: list[tuple[dt.datetime, int, dict[str, Any]]] = []
+    for index, row in enumerate(rows):
+        value = row.get("ts")
+        present = value is not None and value != ""
+        if not present and not include_text:
+            continue
+        stamp = utc_iso_from_timestamp(value)
+        key = chronological_key(stamp)
+        if present and key >= latest_key:
+            latest, latest_key = stamp, key
+        if include_text:
+            entry = (key, index, row)
+            if len(recent) < 3:
+                heapq.heappush(recent, entry)
+            elif entry > recent[0]:
+                heapq.heapreplace(recent, entry)
+    return latest, [entry[2] for entry in sorted(recent)]
 
 
 def print_probe_text(result: dict[str, Any]) -> None:
