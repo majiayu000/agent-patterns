@@ -329,6 +329,15 @@ def classify_categories(text: str) -> list[str]:
     return [name for name, regex in COMPILED_CATEGORIES if regex.search(text)]
 
 
+def distinct_count(groups: dict[str, set[str]], categories: list[str]) -> int:
+    # A candidate with one matching category already has a deduplicated set.
+    # Borrow it for counting instead of copying potentially large identities.
+    first = groups[categories[0]]
+    if len(categories) == 1:
+        return len(first)
+    return len(first.union(*(groups[category] for category in categories[1:])))
+
+
 def rank_candidates(
     counts: collections.Counter[str],
     sessions: dict[str, set[str]],
@@ -338,8 +347,7 @@ def rank_candidates(
     for spec in CANDIDATE_SPECS:
         evidence = []
         score = 0
-        session_ids: set[str] = set()
-        project_ids: set[str] = set()
+        matched_categories: list[str] = []
         for category in spec["categories"]:
             category_count = counts.get(category, 0)
             if category_count:
@@ -352,12 +360,13 @@ def rank_candidates(
                     }
                 )
                 score += category_count
-                session_ids.update(sessions[category])
-                project_ids.update(projects[category])
+                matched_categories.append(category)
         if not evidence:
             continue
-        confidence = "high" if score >= 100 and len(session_ids) >= 40 else "medium" if score >= 20 else "low"
-        scope = "cross-project" if len(project_ids) > 1 else "project-specific"
+        session_count = distinct_count(sessions, matched_categories)
+        project_count = distinct_count(projects, matched_categories)
+        confidence = "high" if score >= 100 and session_count >= 40 else "medium" if score >= 20 else "low"
+        scope = "cross-project" if project_count > 1 else "project-specific"
         if scope == "project-specific" and confidence == "high":
             confidence = "medium"
         candidates.append(
@@ -365,8 +374,8 @@ def rank_candidates(
                 "skill": spec["skill"],
                 "action": spec["action"],
                 "score": score,
-                "sessions": len(session_ids),
-                "projects": len(project_ids),
+                "sessions": session_count,
+                "projects": project_count,
                 "scope": scope,
                 "confidence": confidence,
                 "risk_level": spec["risk_level"],
