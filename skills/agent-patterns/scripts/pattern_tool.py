@@ -109,9 +109,15 @@ def validate_unicode_scalars(value: Any) -> None:
 
 
 def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
-    manifests = sorted(SKILLS_ROOT.glob(f"*/references/{MANIFEST_NAME}"))
+    # Preserve literal glob matching (including filesystem-dependent case
+    # matching), then recover dangling links omitted by Python 3.10/3.11.
+    manifests = set(SKILLS_ROOT.glob(f"*/references/{MANIFEST_NAME}"))
+    manifests.update(
+        path for path in SKILLS_ROOT.glob("*/references/*")
+        if path.name == MANIFEST_NAME and path.is_symlink() and not path.exists()
+    )
     patterns: list[dict[str, Any]] = []
-    for path in manifests:
+    for path in sorted(manifests):
         if not path.is_file():
             raise PatternToolError(f"{path}: manifest path is not a file")
         try:
