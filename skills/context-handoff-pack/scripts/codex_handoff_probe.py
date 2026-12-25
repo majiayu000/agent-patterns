@@ -71,7 +71,6 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
         archived = load_codex_session_meta(archive_paths)
         if session_id in archived:
             meta[session_id] = archived[session_id]
-    titles = load_titles(index_path)
     events: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
     scope_matches: dict[str, bool] = {}
 
@@ -112,7 +111,6 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
     for sid, rows in events.items():
         signal_counts = collections.Counter(signal for row in rows for signal in row["signals"])
         meta_row = meta.get(sid, {})
-        title = titles.get(sid)
         updated_at, recent = summarize_event_times(rows, include_text)
         sessions.append(
             {
@@ -122,12 +120,20 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
                 "updated_at": updated_at or meta_row.get("timestamp", ""),
                 "history_rows": len(rows),
                 "signals": dict(signal_counts.most_common()),
-                "thread_title": redact_and_truncate(title, 240) if include_text and title else None,
+                "thread_title": None,
                 "recent": recent,
             }
         )
 
     sessions.sort(key=lambda item: chronological_key(item["updated_at"]), reverse=True)
+    selected = sessions[:limit]
+    # Titles are only returned for visible sessions with text enabled.
+    if include_text and selected:
+        titles = load_titles(index_path, {item["session_id"] for item in selected})
+        for item in selected:
+            title = titles.get(item["session_id"])
+            if title:
+                item["thread_title"] = redact_and_truncate(title, 240)
     result = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "cwd": cwd,
@@ -139,17 +145,18 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
             "session_meta": len(meta),
         },
         "matching_sessions": len(sessions),
-        "sessions": sessions[:limit],
+        "sessions": selected,
     }
     return sanitize_output(result)
 
 
-def load_titles(path: Path) -> dict[str, str]:
+def load_titles(path: Path, session_ids: set[str] | None = None) -> dict[str, str]:
     titles: dict[str, str] = {}
     for row in iter_jsonl(path):
         sid = str(row.get("id") or "")
         title = row.get("thread_name")
-        if sid and isinstance(title, str) and title.strip():
+        if (sid and (session_ids is None or sid in session_ids)
+                and isinstance(title, str) and title.strip()):
             titles[sid] = title
     return titles
 
