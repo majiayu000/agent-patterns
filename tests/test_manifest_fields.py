@@ -173,3 +173,25 @@ class ManifestFields(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, "display delimiter was emitted into a catalog row")
                     self.assertEqual(result.stdout, "")
                     self.assertIn(f"{key} must not contain tabs or line breaks", result.stderr)
+
+    def test_manifest_decoder_limits_report_the_manifest_without_traceback(self):
+        # These are JSON documents that exceed runtime decoder limits,
+        # not malformed JSON tokens. The CLI should still identify the file.
+        prefix = json.dumps(self.valid)[:-1] + ', "extra": '
+        values = ["[" * 16384 + "0" + "]" * 16384]
+        # CPython 3.10 maintenance releases can also expose this limit.
+        get_limit = getattr(sys, "get_int_max_str_digits", lambda: 0)
+        digit_limit = get_limit()
+        if digit_limit:
+            values.append("9" * (digit_limit + 1))
+        for value in values:
+            self.manifest.write_text(prefix + value + "}", encoding="utf-8")
+            for command in (("validate",), ("list",), ("search", "fixture"),
+                            ("show", self.valid["id"])):
+                with self.subTest(length=len(value), command=command):
+                    result = subprocess.run([sys.executable, str(self.tool), *command],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(f"{self.manifest.resolve()}: invalid JSON:", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
