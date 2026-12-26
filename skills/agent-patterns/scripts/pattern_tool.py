@@ -380,6 +380,18 @@ _PLAIN_YAML_NUMBER = re.compile(
     re.VERBOSE,
 )
 
+# PyYAML also implicitly resolves plain ISO-like timestamps as dates or
+# datetimes. Keep quoted and block scalars, and nonmatching strings.
+_PLAIN_YAML_TIMESTAMP = re.compile(
+    r"""
+    [0-9]{4}-[0-9]{2}-[0-9]{2}
+    |[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}
+    (?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?
+    (?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?
+    """,
+    re.VERBOSE,
+)
+
 
 def yaml_resolver_fragment(line: str) -> str:
     # YAML 1.1 permits these separators. Other Unicode whitespace, such as
@@ -387,6 +399,19 @@ def yaml_resolver_fragment(line: str) -> str:
     separators = " \t\r\n\x85\u2028\u2029"
     fragment = line.strip(separators)
     return re.split(r"(?:^|[ \t\r\n\x85\u2028\u2029]+)#", fragment, maxsplit=1)[0].rstrip(separators)
+
+
+def plain_yaml_timestamp(parts: list[str]) -> bool:
+    # Fold a single YAML line break (LF or NEL), but keep paragraph/line
+    # separators and blank-line runs distinct. Other Unicode whitespace is
+    # literal scalar content and cannot be stripped before recognition.
+    source = yaml_resolver_fragment("\n".join(parts))
+    def fold_break(match: re.Match[str]) -> str:
+        breaks = re.sub(r"[ \t]", "", match.group())
+        return " " if breaks in {"\n", "\x85"} else "\n"
+    source = re.sub(r"[ \t]*[\n\x85\u2028\u2029](?:[ \t]*[\n\x85\u2028\u2029])*[ \t]*",
+                    fold_break, source)
+    return _PLAIN_YAML_TIMESTAMP.fullmatch(source) is not None
 
 
 def parse_frontmatter(text: str) -> dict[str, str]:
@@ -415,6 +440,9 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         # whitespace-only continuations.
         resolver_source = yaml_resolver_fragment(raw_value) if key == "description" else ""
         resolver_extra = bool(resolver_source) and (not value or value.startswith("#"))
+        # Preserve physical separators when deciding whether continuations
+        # are a folded timestamp or a string with literal line breaks.
+        resolver_line = raw_value
         # A scalar may begin on the next indented line after an empty
         # description key (or its comment). Quoted scalars use the same
         # continuation and decoding logic as inline values below; do not
@@ -445,6 +473,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                         and not re.search(r":(?:[ \t]|$)", plain)):
                     value = fragment
                     resolver_source = yaml_resolver_fragment(candidate)
+                    resolver_line = candidate
                     index = next_index + 1
                 break
         # A flow collection is not a scalar description. In particular,
@@ -537,6 +566,9 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         else:
             # A plain scalar starts a comment only at a separated hash.
             plain = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0]
+            # Only date-prefixed plain scalars can be implicit timestamps.
+            # Preserve their raw continuations independently of search text.
+            timestamp_parts = [resolver_line] if re.match(r"[0-9]{4}-", resolver_source) else None
             # A nonempty plain description may continue on indented lines.
             # Restrict this to scalar text, not flow collections, tags, anchors
             # or other YAML forms that this lightweight index cannot decode.
@@ -549,6 +581,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     if not line.strip():
                         if line.startswith(" ") and yaml_resolver_fragment(line):
                             resolver_extra = True
+                        if timestamp_parts is not None:
+                            timestamp_parts.append(line)
                         index += 1
                         continue
                     if not line.startswith(" "):
@@ -560,6 +594,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                             resolver_extra = True
                         break
                     parts.append(fragment)
+                    if timestamp_parts is not None:
+                        timestamp_parts.append(line)
                     index += 1
                     if fragment != continuation:
                         break
@@ -576,6 +612,9 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             if (key == "description" and not resolver_extra
                     and _PLAIN_YAML_NUMBER.fullmatch(yaml_resolver_fragment(plain))
                     and _PLAIN_YAML_NUMBER.fullmatch(resolver_source)):
+                plain = ""
+            if (timestamp_parts is not None and not resolver_extra
+                    and plain_yaml_timestamp(timestamp_parts)):
                 plain = ""
             fields[key] = "" if plain in {"~", "null", "Null", "NULL"} else plain
     return fields
