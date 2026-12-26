@@ -365,6 +365,30 @@ def read_skill_description(skill_path: Path) -> str:
     return parse_frontmatter(text).get("description", "")
 
 
+# Match implicit numeric scalars as resolved by the CI-pinned PyYAML
+# 6.0.3 skill validator (YAML 1.1). The catalog itself stays stdlib-only.
+_PLAIN_YAML_NUMBER = re.compile(
+    r"""
+    [-+]?(?:0b[01_]+|0[0-7_]+|0|[1-9][0-9_]*|0x[0-9a-fA-F_]+
+          |[1-9][0-9_]*(?::[0-5]?[0-9])+)
+    |[-+]?[0-9][0-9_]*\.[0-9_]*(?:[eE][-+][0-9]+)?
+    |\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?
+    |[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*
+    |[-+]?\.(?:inf|Inf|INF)
+    |\.(?:nan|NaN|NAN)
+    """,
+    re.VERBOSE,
+)
+
+
+def yaml_resolver_fragment(line: str) -> str:
+    # YAML 1.1 permits these separators. Other Unicode whitespace, such as
+    # NBSP, is literal scalar content even when str.strip() removes it.
+    separators = " \t\r\n\x85\u2028\u2029"
+    fragment = line.strip(separators)
+    return re.split(r"(?:^|[ \t\r\n\x85\u2028\u2029]+)#", fragment, maxsplit=1)[0].rstrip(separators)
+
+
 def parse_frontmatter(text: str) -> dict[str, str]:
     match = _FRONTMATTER.match(text)
     if not match:
@@ -381,10 +405,16 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         index += 1
         if ":" not in line or line.startswith((" ", "\t", "#")):
             continue
-        key, value = (part.strip() for part in line.split(":", 1))
+        raw_key, raw_value = line.split(":", 1)
+        key, value = raw_key.strip(), raw_value.strip()
         # YAML permits quoting these top-level field names as well as values.
         if key in {'"name"', "'name'", '"description"', "'description'"}:
             key = key[1:-1]
+        # Retain the resolver's unnormalized scalar separately from the
+        # lightweight search text, including Unicode padding and skipped
+        # whitespace-only continuations.
+        resolver_source = yaml_resolver_fragment(raw_value) if key == "description" else ""
+        resolver_extra = bool(resolver_source) and (not value or value.startswith("#"))
         # A scalar may begin on the next indented line after an empty
         # description key (or its comment). Quoted scalars use the same
         # continuation and decoding logic as inline values below; do not
@@ -395,6 +425,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 candidate = lines[next_index]
                 fragment = candidate.strip()
                 if not fragment or fragment.startswith("#"):
+                    if candidate.startswith(" ") and yaml_resolver_fragment(candidate):
+                        resolver_extra = True
                     next_index += 1
                     continue
                 if candidate.startswith(" ") and (
@@ -412,6 +444,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                         and plain not in {"-", "?", ":"}
                         and not re.search(r":(?:[ \t]|$)", plain)):
                     value = fragment
+                    resolver_source = yaml_resolver_fragment(candidate)
                     index = next_index + 1
                 break
         # A flow collection is not a scalar description. In particular,
@@ -514,6 +547,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 while index < len(lines):
                     line = lines[index]
                     if not line.strip():
+                        if line.startswith(" ") and yaml_resolver_fragment(line):
+                            resolver_extra = True
                         index += 1
                         continue
                     if not line.startswith(" "):
@@ -521,6 +556,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     continuation = line.strip()
                     fragment = re.split(r"(?:^|[ \t]+)#", continuation, maxsplit=1)[0]
                     if not fragment or re.search(r":(?:[ \t]|$)", fragment):
+                        if not fragment and yaml_resolver_fragment(line):
+                            resolver_extra = True
                         break
                     parts.append(fragment)
                     index += 1
@@ -535,6 +572,10 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 "yes", "Yes", "YES", "no", "No", "NO",
                 "on", "On", "ON", "off", "Off", "OFF",
             }:
+                plain = ""
+            if (key == "description" and not resolver_extra
+                    and _PLAIN_YAML_NUMBER.fullmatch(yaml_resolver_fragment(plain))
+                    and _PLAIN_YAML_NUMBER.fullmatch(resolver_source)):
                 plain = ""
             fields[key] = "" if plain in {"~", "null", "Null", "NULL"} else plain
     return fields

@@ -469,3 +469,52 @@ class SourceDescription(unittest.TestCase):
             with self.subTest(description=description):
                 self.assertEqual(self.cli(description, "validate").returncode, 0)
                 self.assertIn(row, self.cli(description, "search", query).stdout)
+
+    def test_plain_numeric_descriptions_are_not_strings(self):
+        # PyYAML 6.0.3 (the pinned skill validator) resolves these plain
+        # YAML 1.1 values to integers or floats, not descriptions.
+        numeric = ("0", "42 # note", "-12", "+1_000", "0755", "0b101",
+                   "0xFF", "1:20", "1.0", ".25", "2.e+3", "1:20.5",
+                   "-.inf", ".NaN", "\n  42")
+        for description in numeric:
+            with self.subTest(description=description):
+                result = self.cli(description, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description, query in (
+            ("'42'", "42"), ('"1.0"', "1.0"), ("|\n  42", "42"),
+            ("42 examples", "42 examples"), ("42\n  examples", "42 examples"),
+            ("08", "08"), ("1e3", "1e3"), ("1.0e3", "1.0e3"),
+            ("0o755", "0o755"), ("-.25", "-.25"), (".nAn", ".nan"),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                actual = self.cli(description, "search", "--", query)
+                self.assertEqual(actual.returncode, 0, actual.stderr)
+                self.assertIn(row, actual.stdout)
+        # Search must not index a non-string numeric value either.
+        self.assertEqual(self.cli("1234567890", "search", "1234567890").stdout, "")
+
+    def test_numeric_lookalikes_with_literal_yaml_whitespace_are_strings(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        # These are ordinary YAML scalar characters, not YAML whitespace.
+        # Python str.strip() removes them, but the pinned PyYAML resolver
+        # must see the original token before distinguishing numbers.
+        for ch in ("\u00a0", "\u2003", "\u202f", "\u3000", "\u2009"):
+            for description in (
+                f"{ch}42", f"42{ch}", f"42{ch} # comment",
+                f"\n  42{ch}", f"\n  {ch}42",
+                f"42\n  {ch}", f"\n  {ch}\n  42",
+                f"42\n  {ch}# literal",
+            ):
+                with self.subTest(description=description):
+                    self.assertEqual(self.cli(description, "validate").returncode, 0)
+                    self.assertIn(row, self.cli(description, "search", "42").stdout)
+        # NEL, LS and PS really are YAML line breaks. Do not treat them as
+        # non-whitespace scalar content just because they are non-ASCII.
+        for br in ("\x85", "\u2028", "\u2029"):
+            for description in (f"42{br}", f"42{br} # comment", f"42{br}# comment", f"\n  42{br}",
+                                f"42\n  {br}"):
+                with self.subTest(description=description):
+                    self.assertEqual(self.cli(description, "validate").returncode, 1)
