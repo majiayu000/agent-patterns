@@ -298,7 +298,7 @@ def skill_section_headings(text: str) -> set[str]:
     headings: set[str] = set()
     fence = ""
     html_comment = False
-    html_pre = False
+    html_raw = ""
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
     for line in re.split(r"\r\n|[\r\n]", text):
         if fence:
@@ -306,10 +306,17 @@ def skill_section_headings(text: str) -> set[str]:
             if closer and closer.group(1).startswith(fence):
                 fence = ""
             continue
-        # A preformatted HTML block contains literal text until its closing
-        # tag, even across blank lines. Do not read Markdown headings there.
-        if html_pre or (not html_comment and re.match(r"^ {0,3}<pre(?:[ \t>]|$)", line, re.IGNORECASE)):
-            html_pre = not bool(re.search(r"</pre>", line, re.IGNORECASE))
+        # CommonMark raw-text HTML elements continue through blank lines
+        # until the matching closing tag, without interpreting Markdown.
+        if not html_comment and not html_raw:
+            raw_opening = re.match(
+                r"^ {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", line, re.IGNORECASE | re.ASCII
+            )
+            if raw_opening:
+                html_raw = raw_opening.group(1).lower()
+        if html_raw:
+            if re.search(rf"</{html_raw}>", line, re.IGNORECASE | re.ASCII):
+                html_raw = ""
             continue
         # A block HTML comment starts at up to three spaces of indentation
         # and extends through the physical line containing its close marker.
