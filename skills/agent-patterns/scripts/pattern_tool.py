@@ -128,6 +128,8 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
             raise PatternToolError(f"{path}: {exc}") from exc
         except UnicodeDecodeError as exc:
             raise PatternToolError(f"{path}: manifest is not valid UTF-8") from exc
+        except OSError as exc:
+            raise PatternToolError(f"{path}: cannot read manifest: {exc.strerror or exc}") from exc
         except (ValueError, RecursionError) as exc:
             # The decoder also raises ValueError for integers beyond the
             # interpreter's digit limit and RecursionError for deep nesting.
@@ -345,6 +347,8 @@ def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
         text = skill_path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         return [f"source skill is not valid UTF-8: {skill_path}"]
+    except OSError as exc:
+        return [f"cannot read source skill: {skill_path}: {exc.strerror or exc}"]
     frontmatter = parse_frontmatter(text)
     if frontmatter.get("name") != expected_name:
         errors.append(f"SKILL.md name must be {expected_name}")
@@ -364,6 +368,8 @@ def read_skill_description(skill_path: Path) -> str:
         text = skill_path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         return ""
+    except OSError as exc:
+        raise PatternToolError(f"{skill_path}: cannot read source skill: {exc.strerror or exc}") from exc
     return parse_frontmatter(text).get("description", "")
 
 
