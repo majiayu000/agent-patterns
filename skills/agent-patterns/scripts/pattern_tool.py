@@ -310,12 +310,12 @@ def skill_section_headings(text: str) -> set[str]:
         # until the matching closing tag, without interpreting Markdown.
         if not html_comment and not html_raw:
             raw_opening = re.match(
-                r"^ {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", line, re.IGNORECASE
+                r"^ {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", line, re.IGNORECASE | re.ASCII
             )
             if raw_opening:
                 html_raw = raw_opening.group(1).lower()
         if html_raw:
-            if re.search(rf"</{html_raw}>", line, re.IGNORECASE):
+            if re.search(rf"</{html_raw}>", line, re.IGNORECASE | re.ASCII):
                 html_raw = ""
             continue
         # A block HTML comment starts at up to three spaces of indentation

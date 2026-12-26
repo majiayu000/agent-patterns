@@ -132,3 +132,21 @@ class SourceHeadings(unittest.TestCase):
                     source = self.original.replace("## Workflow (When Using This Pattern)", block)
                     result = self.check(source, "validate")
                     self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_raw_html_tags_use_ascii_case_matching(self):
+        # These Unicode lookalikes are not CommonMark HTML tag names.
+        for tag in ("ſcript", "scrİpt", "ſtyle", "ſcrİpt"):
+            source = self.original.replace(
+                "## Workflow (When Using This Pattern)", f"<{tag}>\n\n## Workflow"
+            )
+            with self.subTest(tag=tag):
+                self.assertEqual(self.check(source, "validate").returncode, 0)
+        for opening, bad_close in (("script", "ſcript"), ("script", "scrİpt"), ("style", "ſtyle")):
+            source = self.original.replace(
+                "## Workflow (When Using This Pattern)",
+                f"<{opening}>\n</{bad_close}>\n## Workflow\n</{opening}>",
+            )
+            with self.subTest(bad_close=bad_close):
+                result = self.check(source, "validate")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("missing required section: ## Workflow", result.stderr)
