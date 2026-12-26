@@ -365,6 +365,22 @@ def read_skill_description(skill_path: Path) -> str:
     return parse_frontmatter(text).get("description", "")
 
 
+# Match implicit numeric scalars as resolved by the CI-pinned PyYAML
+# 6.0.3 skill validator (YAML 1.1). The catalog itself stays stdlib-only.
+_PLAIN_YAML_NUMBER = re.compile(
+    r"""
+    [-+]?(?:0b[01_]+|0[0-7_]+|0|[1-9][0-9_]*|0x[0-9a-fA-F_]+
+          |[1-9][0-9_]*(?::[0-5]?[0-9])+)
+    |[-+]?[0-9][0-9_]*\.[0-9_]*(?:[eE][-+][0-9]+)?
+    |\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?
+    |[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*
+    |[-+]?\.(?:inf|Inf|INF)
+    |\.(?:nan|NaN|NAN)
+    """,
+    re.VERBOSE,
+)
+
+
 def parse_frontmatter(text: str) -> dict[str, str]:
     match = _FRONTMATTER.match(text)
     if not match:
@@ -535,6 +551,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 "yes", "Yes", "YES", "no", "No", "NO",
                 "on", "On", "ON", "off", "Off", "OFF",
             }:
+                plain = ""
+            if key == "description" and _PLAIN_YAML_NUMBER.fullmatch(plain):
                 plain = ""
             fields[key] = "" if plain in {"~", "null", "Null", "NULL"} else plain
     return fields
