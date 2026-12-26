@@ -518,3 +518,41 @@ class SourceDescription(unittest.TestCase):
                                 f"42\n  {br}"):
                 with self.subTest(description=description):
                     self.assertEqual(self.cli(description, "validate").returncode, 1)
+
+    def test_plain_yaml_timestamps_are_not_description_strings(self):
+        # The pinned PyYAML validator's date and datetime resolvers return
+        # non-string values, just as for implicit numeric scalars.
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for description in (
+            "2026-12-26", "2026-12-26 # note", "\n  2026-12-26",
+            "# note\n  2026-12-26", "2026-12-26T12:34:56Z",
+            "2026-1-2t3:04:05.123-08:00", "2026-12-26 12:34:56 +8",
+            "2026-12-26\n  12:34:56Z", "2026-12-26 12:34:56\n  +08:00",
+            "2026-12-26\x85  12:34:56Z", "2026-12-26T12:34:56Z\u2028",
+        ):
+            with self.subTest(description=description):
+                result = self.cli(description, "validate")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("SKILL.md description must not be empty", result.stderr)
+                self.assertEqual(self.cli(description, "search", "2026-").stdout, "")
+        for description, query in (
+            ("'2026-12-26'", "2026-12-26"),
+            ('"2026-12-26T12:34:56Z"', "2026-12-26T12:34:56Z"),
+            ("|\n  2026-12-26", "2026-12-26"),
+            ("2026-1-2", "2026-1-2"),
+            ("2026-12-26 examples", "2026-12-26 examples"),
+            ("2026-12-26\n  examples", "2026-12-26 examples"),
+            ("2026-12-26\n\n  12:34:56Z", "2026-12-26 12:34:56Z"),
+            ("2026-12-26\u2028\n  12:34:56Z", "2026-12-26 12:34:56Z"),
+            ("2026-12-26\n  \u2028  12:34:56Z", "2026-12-26 12:34:56Z"),
+            ("2026-12-26\n  \x85  12:34:56Z", "2026-12-26 12:34:56Z"),
+            ("2026-12-26\u2029  12:34:56Z", "2026-12-26 12:34:56Z"),
+            ("2026-12-26\u00a0", "2026-12-26"),
+            ("\u20032026-12-26", "2026-12-26"),
+            ("2026-12-26\n  \u00a0", "2026-12-26"),
+            ("2026-12-26\u00a0 12:34:56Z", "2026-12-26 12:34:56Z"),
+            ("2026-12-26\n  \u00a012:34:56Z", "2026-12-26 12:34:56Z"),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(self.cli(description, "validate").returncode, 0)
+                self.assertIn(row, self.cli(description, "search", query).stdout)
