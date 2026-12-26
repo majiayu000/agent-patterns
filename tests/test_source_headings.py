@@ -102,3 +102,33 @@ class SourceHeadings(unittest.TestCase):
                 source = self.original.replace("## Workflow (When Using This Pattern)", example)
                 result = self.check(source, "validate")
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_raw_html_examples_cannot_supply_required_headings(self):
+        # CommonMark treats these elements like preformatted HTML: blank
+        # lines do not end the raw block, and another tag cannot close it.
+        for name in ("textarea", "style", "script"):
+            for block in (
+                f"<{name}>\n## Workflow\n</{name}>",
+                f'  <{name.upper()} class="example">\n\n## Workflow\n</{name.upper()}>',
+                f"<{name}>\n</pre>\n## Workflow\n</{name}>",
+                f"<{name}>\n## Workflow",
+            ):
+                with self.subTest(block=block):
+                    source = self.original.replace("## Workflow (When Using This Pattern)", block)
+                    result = self.check(source, "validate")
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("missing required section: ## Workflow", result.stderr)
+
+    def test_raw_html_examples_preserve_following_real_headings(self):
+        for name in ("textarea", "style", "script"):
+            for block in (
+                f"<{name}>example</{name}>\n## Workflow",
+                f"<{name.upper()}>\nexample\n</{name}>\n## Workflow",
+                f"```html\n<{name}>\n```\n## Workflow",
+                f"<{name}example>\n\n## Workflow",
+                f"<!-- <{name}> -->\n## Workflow",
+            ):
+                with self.subTest(block=block):
+                    source = self.original.replace("## Workflow (When Using This Pattern)", block)
+                    result = self.check(source, "validate")
+                    self.assertEqual(result.returncode, 0, result.stderr)
