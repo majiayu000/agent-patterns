@@ -128,7 +128,9 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
             raise PatternToolError(f"{path}: {exc}") from exc
         except UnicodeDecodeError as exc:
             raise PatternToolError(f"{path}: manifest is not valid UTF-8") from exc
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:
+            # The decoder also raises ValueError for integers beyond the
+            # interpreter's digit limit and RecursionError for deep nesting.
             raise PatternToolError(f"{path}: invalid JSON: {exc}") from exc
         if not isinstance(data, dict):
             raise PatternToolError(f"{path}: root must be an object")
