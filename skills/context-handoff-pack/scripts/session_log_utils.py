@@ -149,13 +149,20 @@ def redact_structured_secrets(value: Any, key: str | None = None) -> Any:
     return value
 
 
+def _sanitize_output_text(text: str) -> str:
+    # The UTF-8 reader replaces malformed bytes, but JSON escapes may decode
+    # to lone UTF-16 surrogates. Replace these only in the redacted projection
+    # so imported evidence cannot produce malformed UTF-8 or fail printing.
+    return re.sub(r"[\ud800-\udfff]", "\ufffd", redact_secret_like_values(text))
+
+
 def sanitize_output(value: Any, key: str | None = None) -> Any:
     """Recursively sanitize every string and credential-bearing field before output."""
     if key is not None and _normalise_key(key) in SECRET_KEY_NAMES:
         return REDACTED
     if isinstance(value, dict):
         return {
-            redact_secret_like_values(str(item_key)): sanitize_output(item_value, str(item_key))
+            _sanitize_output_text(str(item_key)): sanitize_output(item_value, str(item_key))
             for item_key, item_value in value.items()
         }
     if isinstance(value, list):
@@ -163,7 +170,7 @@ def sanitize_output(value: Any, key: str | None = None) -> Any:
     if isinstance(value, tuple):
         return [sanitize_output(item) for item in value]
     if isinstance(value, str):
-        return redact_secret_like_values(value)
+        return _sanitize_output_text(value)
     return value
 
 
