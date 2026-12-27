@@ -305,7 +305,7 @@ def skill_section_headings(text: str) -> set[str]:
         text = text[frontmatter.end():]
     headings: set[str] = set()
     fence = ""
-    html_comment = False
+    html_literal_end = ""
     html_raw = ""
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
     for line in re.split(r"\r\n|[\r\n]", text):
@@ -316,7 +316,7 @@ def skill_section_headings(text: str) -> set[str]:
             continue
         # CommonMark raw-text HTML elements continue through blank lines
         # until the matching closing tag, without interpreting Markdown.
-        if not html_comment and not html_raw:
+        if not html_literal_end and not html_raw:
             raw_opening = re.match(
                 r"^ {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", line, re.IGNORECASE | re.ASCII
             )
@@ -326,10 +326,18 @@ def skill_section_headings(text: str) -> set[str]:
             if re.search(rf"</{html_raw}>", line, re.IGNORECASE | re.ASCII):
                 html_raw = ""
             continue
-        # A block HTML comment starts at up to three spaces of indentation
-        # and extends through the physical line containing its close marker.
-        if html_comment or re.match(r"^ {0,3}<!--", line):
-            html_comment = "-->" not in line
+        # CommonMark HTML blocks of types 2–5 (comments, processing
+        # instructions, declarations, CDATA) consume physical lines until
+        # their own literal end marker, even across blank lines.
+        if not html_literal_end:
+            literal_opening = re.match(r"^ {0,3}(<!--|<\?|<![A-Za-z]|<!\[CDATA\[)", line)
+            if literal_opening:
+                html_literal_end = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>"}.get(
+                    literal_opening.group(1), ">"
+                )
+        if html_literal_end:
+            if html_literal_end in line:
+                html_literal_end = ""
             continue
         opening = re.match(r"^ {0,3}(`{3,}(?!`)(?=[^`]*$)|~{3,})", line)
         if opening:

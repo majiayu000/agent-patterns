@@ -150,3 +150,48 @@ class SourceHeadings(unittest.TestCase):
                 result = self.check(source, "validate")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("missing required section: ## Workflow", result.stderr)
+
+    def test_terminator_delimited_html_blocks_cannot_supply_required_headings(self):
+        # CommonMark 0.31.2 HTML block types 3, 4, and 5 keep their
+        # contents raw across blank lines until their own closing marker.
+        for opening, ending, unrelated in (
+            ("<?example", "?>", "-->"),
+            ("<!DOCTYPE example", ">", "??"),
+            ("<![CDATA[", "]]>", "?>"),
+        ):
+            for block in (
+                f"{opening}\n## Workflow\n{ending}",
+                f"  {opening}\n\n## Workflow\n{ending}",
+                f"{opening}\n{unrelated}\n## Workflow\n{ending}",
+                f"{opening}\n## Workflow",
+            ):
+                for args in (("validate",), ("show", "skill-lifeguard.v1")):
+                    with self.subTest(block=block, args=args):
+                        text = self.original.replace("## Workflow (When Using This Pattern)", block)
+                        result = self.check(text, *args)
+                        self.assertEqual(result.returncode, 1, result.stdout)
+                        self.assertIn("missing required section: ## Workflow", result.stderr)
+                        self.assertEqual(result.stdout, "")
+
+    def test_terminator_delimited_html_preserves_real_headings(self):
+        for opening, ending in (("<?example", "?>"), ("<!doctype example", ">"),
+                                ("<![CDATA[", "]]>")):
+            for block in (
+                f"{opening} text{ending}\n## Workflow",
+                f"{opening}\n<!-- raw content\n{ending}\n## Workflow",
+                f"~~~markdown\n{opening}\n~~~\n## Workflow",
+            ):
+                with self.subTest(block=block):
+                    text = self.original.replace("## Workflow (When Using This Pattern)", block)
+                    result = self.check(text, "validate")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
+        # XML-like lookalikes that do not start these CommonMark block
+        # types must not consume a following real heading.
+        for opening in ("<![cdata[", "<!9", "<!ß", "    <?example",
+                        "Inline <?example"):
+            with self.subTest(opening=opening):
+                text = self.original.replace("## Workflow (When Using This Pattern)",
+                                             f"{opening}\n## Workflow")
+                result = self.check(text, "validate")
+                self.assertEqual(result.returncode, 0, result.stderr)
