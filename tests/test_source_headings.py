@@ -195,3 +195,44 @@ class SourceHeadings(unittest.TestCase):
                                              f"{opening}\n## Workflow")
                 result = self.check(text, "validate")
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+
+    def test_blank_line_delimited_html_blocks_cannot_supply_required_headings(self):
+        # CommonMark 0.31.2 type 6: tags including closing and partial
+        # tags begin a raw block, ending before the first blank line.
+        for block in (
+            "<details>\n## Workflow\n</details>",
+            '<DIV class="example">\n## Workflow\n</DIV>',
+            "</table>\n## Workflow",
+            '<div class="partial"\n## Workflow',
+            "<hr/>\n## Workflow",
+            "   <section\n## Workflow",
+            "<div>\n</div>\n## Workflow",
+            "<div>\n\u00a0\n## Workflow",
+            "<div>\n<pre>\n## Workflow",
+        ):
+            for args in (("validate",), ("show", "skill-lifeguard.v1")):
+                with self.subTest(block=block, args=args):
+                    text = self.original.replace("## Workflow (When Using This Pattern)", block)
+                    result = self.check(text, *args)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn("missing required section: ## Workflow", result.stderr)
+                    self.assertEqual(result.stdout, "")
+
+    def test_blank_line_delimited_html_resumes_without_nested_fence_or_raw_state(self):
+        for block in (
+            "<details>\n## Workflow example\n</details>\n\n## Workflow",
+            "<div>\n<pre>\n\n## Workflow",
+            "<table>\n```markdown\n \t\n## Workflow",
+            "<div>\n<!--\n\n## Workflow",
+            "<div>example</div>\n\n## Workflow",
+            "```html\n<div>\n```\n## Workflow",
+            "<detailsexample>inline text\n## Workflow",
+            "<ſection>inline text\n## Workflow",
+            "    <div>\n## Workflow",
+            "Inline <div>\n## Workflow",
+        ):
+            with self.subTest(block=block):
+                text = self.original.replace("## Workflow (When Using This Pattern)", block)
+                result = self.check(text, "validate")
+                self.assertEqual(result.returncode, 0, result.stderr)

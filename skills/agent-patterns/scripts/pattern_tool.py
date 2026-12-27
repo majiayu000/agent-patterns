@@ -298,6 +298,19 @@ def validate_pattern(pattern: dict[str, Any]) -> list[str]:
 _FRONTMATTER = re.compile(r"^---[ \t]*\n(.*?)\n---[ \t]*\n", re.DOTALL)
 
 
+# CommonMark 0.31.2 HTML block type 6. Unlike raw-text and literal
+# blocks, these tags end at the first blank line, not a closing tag.
+_HTML_BLOCK_TAGS = re.compile(
+    r"^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|"
+    r"center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|"
+    r"figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|"
+    r"legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|"
+    r"param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|"
+    r"ul)(?:[ \t>]|/>|$)",
+    re.IGNORECASE | re.ASCII,
+)
+
+
 def skill_section_headings(text: str) -> set[str]:
     """Collect level-two headings outside fenced templates, HTML comments and preformatted examples."""
     frontmatter = _FRONTMATTER.match(text)
@@ -307,12 +320,19 @@ def skill_section_headings(text: str) -> set[str]:
     fence = ""
     html_literal_end = ""
     html_raw = ""
+    html_blank_delimited = False
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
     for line in re.split(r"\r\n|[\r\n]", text):
         if fence:
             closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
             if closer and closer.group(1).startswith(fence):
                 fence = ""
+            continue
+        if html_blank_delimited:
+            # Any other tag, literal opener or fence inside the HTML block
+            # has no effect on its state. Only ASCII spaces/tabs form a blank line.
+            if not line.strip(" \t"):
+                html_blank_delimited = False
             continue
         # CommonMark raw-text HTML elements continue through blank lines
         # until the matching closing tag, without interpreting Markdown.
@@ -338,6 +358,9 @@ def skill_section_headings(text: str) -> set[str]:
         if html_literal_end:
             if html_literal_end in line:
                 html_literal_end = ""
+            continue
+        if _HTML_BLOCK_TAGS.match(line):
+            html_blank_delimited = True
             continue
         opening = re.match(r"^ {0,3}(`{3,}(?!`)(?=[^`]*$)|~{3,})", line)
         if opening:
