@@ -646,11 +646,12 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             # The pinned skill validator resolves YAML's plain boolean
             # spellings to booleans, not descriptions. Keep quoted, block
             # and mixed-case spellings as strings, like the validator.
-            if key == "description" and plain in {
+            if (key == "description" and not resolver_extra
+                    and resolver_source == plain and plain in {
                 "true", "True", "TRUE", "false", "False", "FALSE",
                 "yes", "Yes", "YES", "no", "No", "NO",
                 "on", "On", "ON", "off", "Off", "OFF",
-            }:
+            }):
                 plain = ""
             if (key == "description" and not resolver_extra
                     and _PLAIN_YAML_NUMBER.fullmatch(yaml_resolver_fragment(plain))
@@ -659,7 +660,11 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             if (timestamp_parts is not None and not resolver_extra
                     and plain_yaml_timestamp(timestamp_parts)):
                 plain = ""
-            fields[key] = "" if plain in {"~", "null", "Null", "NULL"} else plain
+            if plain in {"~", "null", "Null", "NULL"} and (
+                key != "description" or (not resolver_extra and resolver_source == plain)
+            ):
+                plain = ""
+            fields[key] = plain
     return fields
 
 
