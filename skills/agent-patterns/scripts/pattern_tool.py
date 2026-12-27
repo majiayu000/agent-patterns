@@ -181,6 +181,7 @@ def search_patterns(query: str) -> int:
     terms = [search_text(term) for term in query.split() if term.strip()]
     if not terms:
         raise PatternToolError("search query must not be empty")
+    matches: list[dict[str, Any]] = []
     for pattern in load_patterns():
         skill_description = read_skill_description(Path(pattern["_skill_path"]))
         haystack = search_text(" ".join(
@@ -196,7 +197,10 @@ def search_patterns(query: str) -> int:
             ]
         ))
         if all(term in haystack for term in terms):
-            print(f"{pattern['id']}\t{pattern['skill']}\t{pattern['summary']}")
+            matches.append(pattern)
+    # A later source read may fail; only emit results after all reads succeed.
+    for pattern in matches:
+        print(f"{pattern['id']}\t{pattern['skill']}\t{pattern['summary']}")
     return 0
 
 
