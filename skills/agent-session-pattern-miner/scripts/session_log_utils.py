@@ -200,7 +200,9 @@ def same_repository_scope(session_cwd: str, requested_cwd: str) -> bool:
     try:
         session_path = Path(session_cwd).expanduser().resolve()
         requested_path = Path(requested_cwd).expanduser().resolve()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
+        # Imported cwd strings may contain NUL or unencodable surrogates.
+        # Preserve exact-string fallback rather than widening repository scope.
         return session_cwd == requested_cwd
     session_root = discover_git_root(session_path)
     requested_root = discover_git_root(requested_path)
