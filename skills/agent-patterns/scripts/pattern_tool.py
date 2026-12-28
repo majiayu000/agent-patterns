@@ -322,7 +322,10 @@ def skill_section_headings(text: str) -> set[str]:
     html_raw = ""
     html_blank_delimited = False
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
-    for line in re.split(r"\r\n|[\r\n]", text):
+    # Scan one physical line at a time instead of retaining a split list
+    # and a copy of every line in a potentially large source skill.
+    for match in re.finditer(r"([^\r\n]*)(?:\r\n|[\r\n]|\Z)", text):
+        line = match.group(1)
         if fence:
             closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
             if closer and closer.group(1).startswith(fence):
