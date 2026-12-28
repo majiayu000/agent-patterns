@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from session_log_utils import (
-    common_git_dir, discover_git_root, iter_jsonl, load_codex_session_meta,
+    codex_identifier, common_git_dir, discover_git_root, iter_jsonl, load_codex_session_meta,
     redact_and_truncate, sanitize_output,
 )
 
@@ -229,7 +229,7 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         text = row.get("text")
         if not isinstance(text, str) or not text.strip():
             continue
-        session_id = str(row.get("session_id") or "codex-history")
+        session_id = codex_identifier(row.get("session_id")) or "codex-history"
         project = project_for(session_id)
         add_text(agg, "codex", session_id, project, text, include_examples)
         agg["totals"]["codex_history_rows"] += 1
@@ -238,7 +238,7 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         title = row.get("thread_name")
         if not isinstance(title, str) or not title.strip():
             continue
-        session_id = str(row.get("id") or "codex-thread")
+        session_id = codex_identifier(row.get("id")) or "codex-thread"
         project = project_for(session_id)
         add_text(agg, "codex", session_id, project, title, include_examples)
         agg["totals"]["codex_thread_titles"] += 1

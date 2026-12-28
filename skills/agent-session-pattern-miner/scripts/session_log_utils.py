@@ -88,6 +88,11 @@ def iter_jsonl(path: Path) -> Iterable[dict[str, Any]]:
         return
 
 
+def codex_identifier(value: Any) -> str:
+    """Return an opaque nonblank ID, never a coerced JSON scalar or container."""
+    return value if isinstance(value, str) and value.strip() else ""
+
+
 def load_codex_session_meta(paths: Iterable[Path], max_header_lines: int = 80) -> dict[str, dict[str, str]]:
     meta: dict[str, dict[str, str]] = {}
     for path in paths:
@@ -103,7 +108,7 @@ def load_codex_session_meta(paths: Iterable[Path], max_header_lines: int = 80) -
                     payload = row.get("payload")
                     if not isinstance(payload, dict):
                         continue
-                    session_id = str(payload.get("id") or "")
+                    session_id = codex_identifier(payload.get("id"))
                     if not session_id:
                         continue
                     meta[session_id] = {
