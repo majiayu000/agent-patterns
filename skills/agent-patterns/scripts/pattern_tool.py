@@ -564,21 +564,28 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         # Double-quoted scalars fold physical breaks too, except an escaped
         # break joins directly to the next line. Decode YAML escapes below.
         if key == "description" and re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', value):
-            joined = value
+            parts = [value]
+            escaped = (len(value) - len(value.rstrip("\\"))) % 2
             next_index = index
             while next_index < len(lines):
                 candidate = lines[next_index]
                 fragment = candidate.strip()
                 if fragment and not candidate.startswith(" "):
                     break
-                trailing_slashes = len(joined) - len(joined.rstrip("\\"))
-                joined = joined[:-1] + fragment if trailing_slashes % 2 else joined + " " + fragment
-                if re.fullmatch(r'"(?:[^"\\]|\\.)*"(?:[ \t]+#.*)?', joined):
-                    value = joined
+                # The preceding prefix is already a valid open scalar.
+                # Removing an escaped line break leaves an even slash run;
+                # otherwise a space separates the fragments. Validate only
+                # the new fragment, then join once if a closing quote occurs.
+                if escaped:
+                    parts[-1] = parts[-1][:-1]
+                parts.append(fragment if escaped else " " + fragment)
+                if re.fullmatch(r'(?:[^"\\]|\\.)*"(?:[ \t]+#.*)?', fragment):
+                    value = "".join(parts)
                     index = next_index + 1
                     break
-                if not re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', joined):
+                if not re.fullmatch(r'(?:[^"\\]|\\.)*\\?', fragment):
                     break
+                escaped = (len(fragment) - len(fragment.rstrip("\\"))) % 2
                 next_index += 1
         if re.fullmatch(block_header, value):
             parts = []
