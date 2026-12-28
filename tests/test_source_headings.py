@@ -236,3 +236,21 @@ class SourceHeadings(unittest.TestCase):
                 text = self.original.replace("## Workflow (When Using This Pattern)", block)
                 result = self.check(text, "validate")
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_large_mixed_line_endings_preserve_block_state(self):
+        # Ordinary documentation with many lines should not change how the
+        # parser resets blank-delimited HTML and ignores fenced examples.
+        replacement = (
+            "## Workflow\r\n"
+            + "Detailed documentation line.\r\n" * 20000
+            + "<details>\r## Failure Modes\n</details>\r\n\r"
+            + "~~~markdown\n## Done When\r\n~~~\n"
+        )
+        source = self.original.replace("## Workflow (When Using This Pattern)", replacement)
+        valid = self.check(source, "validate")
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        # Remove the genuine heading, leaving only the example within HTML.
+        hidden = source.replace("\n## Failure Modes\n", "\n## Other\n")
+        result = self.check(hidden, "validate")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing required section: ## Failure Modes", result.stderr)
