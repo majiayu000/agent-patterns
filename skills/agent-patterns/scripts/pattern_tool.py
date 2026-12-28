@@ -314,8 +314,7 @@ _HTML_BLOCK_TAGS = re.compile(
 def skill_section_headings(text: str) -> set[str]:
     """Collect level-two headings outside fenced templates, HTML comments and preformatted examples."""
     frontmatter = _FRONTMATTER.match(text)
-    if frontmatter:
-        text = text[frontmatter.end():]
+    start = frontmatter.end() if frontmatter else 0
     headings: set[str] = set()
     fence = ""
     html_literal_end = ""
@@ -324,7 +323,8 @@ def skill_section_headings(text: str) -> set[str]:
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
     # Scan one physical line at a time instead of retaining a split list
     # and a copy of every line in a potentially large source skill.
-    for match in re.finditer(r"([^\r\n]*)(?:\r\n|[\r\n]|\Z)", text):
+    physical_lines = re.compile(r"([^\r\n]*)(?:\r\n|[\r\n]|\Z)")
+    for match in physical_lines.finditer(text, start):
         line = match.group(1)
         if fence:
             closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
