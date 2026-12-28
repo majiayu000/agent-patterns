@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from session_log_utils import (
+    codex_identifier,
     iter_jsonl,
     load_codex_session_meta,
     redact_and_truncate,
@@ -75,7 +76,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
     scope_matches: dict[str, bool] = {}
 
     for row in iter_jsonl(history_path):
-        sid = str(row.get("session_id") or "")
+        sid = codex_identifier(row.get("session_id"))
         if not sid:
             continue
         if session_id and sid != session_id:
@@ -160,7 +161,7 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
 def load_titles(path: Path, session_ids: set[str] | None = None) -> dict[str, str]:
     titles: dict[str, str] = {}
     for row in iter_jsonl(path):
-        sid = str(row.get("id") or "")
+        sid = codex_identifier(row.get("id"))
         title = row.get("thread_name")
         if (sid and (session_ids is None or sid in session_ids)
                 and isinstance(title, str) and title.strip()):
