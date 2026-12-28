@@ -403,7 +403,21 @@ def read_skill_description(skill_path: Path) -> str:
     if not skill_path.is_file():
         return ""
     try:
-        text = skill_path.read_text(encoding="utf-8-sig")
+        with skill_path.open(encoding="utf-8-sig") as source:
+            prefix = [source.readline()]
+            if re.fullmatch(r"---[ \t]*\n", prefix[0]):
+                for line in source:
+                    prefix.append(line)
+                    # The parser requires a preceding newline after the
+                    # opening delimiter, including for empty frontmatter.
+                    if len(prefix) > 2 and re.fullmatch(r"---[ \t]*\n", line):
+                        break
+            # Keep the previous UTF-8 and read-error behavior even when the
+            # body cannot contribute to the indexed metadata. Drain it in
+            # bounded chunks instead of retaining a complete source string.
+            while source.read(65536):
+                pass
+        text = "".join(prefix)
     except UnicodeDecodeError:
         return ""
     except OSError as exc:
