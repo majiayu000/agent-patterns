@@ -182,7 +182,9 @@ def search_text(value: str) -> str:
 
 
 def search_patterns(query: str) -> int:
-    terms = [search_text(term) for term in query.split() if term.strip()]
+    # Repeated raw spellings need normalization only once, and equivalent
+    # normalized terms need only one substring check per pattern.
+    terms = list(dict.fromkeys(search_text(term) for term in dict.fromkeys(query.split())))
     if not terms:
         raise PatternToolError("search query must not be empty")
     matches: list[dict[str, Any]] = []
