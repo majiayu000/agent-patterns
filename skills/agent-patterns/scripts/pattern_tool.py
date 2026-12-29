@@ -97,6 +97,10 @@ def validate_unicode_scalars(value: Any) -> None:
     while pending:
         item = pending.pop()
         if isinstance(item, str):
+            # ASCII text already consists of valid UTF-8 scalars; avoid a
+            # temporary encoding copy for large ordinary manifest fields.
+            if item.isascii():
+                continue
             try:
                 item.encode("utf-8")
             except UnicodeEncodeError as exc:
