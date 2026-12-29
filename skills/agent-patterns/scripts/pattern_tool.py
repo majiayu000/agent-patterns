@@ -272,13 +272,13 @@ def validate_manifest_fields(pattern: dict[str, Any], *, skill_dir: Path | None 
         errors.append(f"skill field must match folder name: {skill_dir.name}")
     for field in ("title", "summary", "category"):
         value = pattern.get(field)
-        if not isinstance(value, str) or not value.strip():
+        if not isinstance(value, str) or not value or value.isspace():
             errors.append(f"{field} must be a non-empty string")
         elif field in ("title", "summary") and any(c in value for c in "\t\r\n"):
             errors.append(f"{field} must not contain tabs or line breaks")
     for field in ("tags", "capabilities"):
         value = pattern.get(field)
-        if not isinstance(value, list) or not value or not all(isinstance(item, str) and item.strip() for item in value):
+        if not isinstance(value, list) or not value or not all(isinstance(item, str) and item and not item.isspace() for item in value):
             errors.append(f"{field} must be a non-empty list of non-blank strings")
     if not isinstance(pattern.get("requires_human_gate"), bool):
         errors.append("requires_human_gate must be a boolean")
