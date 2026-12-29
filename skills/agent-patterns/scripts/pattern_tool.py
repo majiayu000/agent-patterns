@@ -335,7 +335,7 @@ def skill_section_headings(text: str) -> set[str]:
     physical_lines = re.compile(r"([^\r\n]*)(?:\r\n|[\r\n]|\Z)")
     fence_closer = re.compile(r" {0,3}(`+|~+)[ \t]*")
     html_blank_line = re.compile(r"[ \t]*")
-    structural_prefix = re.compile(r" {0,3}[<`~#]")
+    structural_prefix = re.compile(r" {0,3}(?:[<`~]|##[ \t])")
     for match in physical_lines.finditer(text, start):
         if fence:
             # A code line is otherwise ignored. Test the closing delimiter
