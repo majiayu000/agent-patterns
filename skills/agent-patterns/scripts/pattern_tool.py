@@ -326,6 +326,7 @@ def skill_section_headings(text: str) -> set[str]:
     physical_lines = re.compile(r"([^\r\n]*)(?:\r\n|[\r\n]|\Z)")
     fence_closer = re.compile(r" {0,3}(`+|~+)[ \t]*")
     html_blank_line = re.compile(r"[ \t]*")
+    structural_prefix = re.compile(r" {0,3}[<`~#]")
     for match in physical_lines.finditer(text, start):
         if fence:
             # A code line is otherwise ignored. Test the closing delimiter
@@ -347,6 +348,11 @@ def skill_section_headings(text: str) -> set[str]:
         if html_literal_end:
             if text.find(html_literal_end, match.start(1), match.end(1)) != -1:
                 html_literal_end = ""
+            continue
+        # Every remaining recognized block or heading starts with one of
+        # these markers after at most three ASCII spaces. Ordinary prose
+        # needs neither a copied line nor the structural regex checks.
+        if not structural_prefix.match(text, match.start(1), match.end(1)):
             continue
         line = match.group(1)
         # CommonMark raw-text HTML elements continue through blank lines
