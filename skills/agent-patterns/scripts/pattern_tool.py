@@ -324,13 +324,16 @@ def skill_section_headings(text: str) -> set[str]:
     # Scan one physical line at a time instead of retaining a split list
     # and a copy of every line in a potentially large source skill.
     physical_lines = re.compile(r"([^\r\n]*)(?:\r\n|[\r\n]|\Z)")
+    fence_closer = re.compile(r" {0,3}(`+|~+)[ \t]*")
     for match in physical_lines.finditer(text, start):
-        line = match.group(1)
         if fence:
-            closer = re.fullmatch(r" {0,3}(`+|~+)[ \t]*", line)
-            if closer and closer.group(1).startswith(fence):
+            # A code line is otherwise ignored. Test the closing delimiter
+            # against its span in the original string without slicing it.
+            closer = fence_closer.fullmatch(text, match.start(1), match.end(1))
+            if closer and text.startswith(fence, closer.start(1), closer.end(1)):
                 fence = ""
             continue
+        line = match.group(1)
         if html_blank_delimited:
             # Any other tag, literal opener or fence inside the HTML block
             # has no effect on its state. Only ASCII spaces/tabs form a blank line.
