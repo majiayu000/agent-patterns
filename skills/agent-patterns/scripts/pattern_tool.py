@@ -176,6 +176,9 @@ def list_patterns() -> int:
 
 
 def search_text(value: str) -> str:
+    # ASCII already has canonical ordering in both normalization forms.
+    if value.isascii():
+        return value.casefold()
     # Canonical ordering must precede case folding: some combining marks
     # (such as Greek ypogegrammeni) fold to spacing characters.
     return unicodedata.normalize("NFC", unicodedata.normalize("NFD", value).casefold())
