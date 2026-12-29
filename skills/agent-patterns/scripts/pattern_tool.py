@@ -318,13 +318,14 @@ def skill_section_headings(text: str) -> set[str]:
     headings: set[str] = set()
     fence = ""
     html_literal_end = ""
-    html_raw = ""
+    html_raw_closer: re.Pattern[str] | None = None
     html_blank_delimited = False
     # Markdown line endings are CR, LF, or CRLF, not Unicode separators.
     # Scan one physical line at a time instead of retaining a split list
     # and a copy of every line in a potentially large source skill.
     physical_lines = re.compile(r"([^\r\n]*)(?:\r\n|[\r\n]|\Z)")
     fence_closer = re.compile(r" {0,3}(`+|~+)[ \t]*")
+    html_blank_line = re.compile(r"[ \t]*")
     for match in physical_lines.finditer(text, start):
         if fence:
             # A code line is otherwise ignored. Test the closing delimiter
@@ -333,35 +334,39 @@ def skill_section_headings(text: str) -> set[str]:
             if closer and text.startswith(fence, closer.start(1), closer.end(1)):
                 fence = ""
             continue
-        line = match.group(1)
+        # Active HTML blocks ignore every line except their own closing
+        # condition. Search the original line span to avoid copying content.
         if html_blank_delimited:
-            # Any other tag, literal opener or fence inside the HTML block
-            # has no effect on its state. Only ASCII spaces/tabs form a blank line.
-            if not line.strip(" \t"):
+            if html_blank_line.fullmatch(text, match.start(1), match.end(1)):
                 html_blank_delimited = False
             continue
+        if html_raw_closer:
+            if html_raw_closer.search(text, match.start(1), match.end(1)):
+                html_raw_closer = None
+            continue
+        if html_literal_end:
+            if text.find(html_literal_end, match.start(1), match.end(1)) != -1:
+                html_literal_end = ""
+            continue
+        line = match.group(1)
         # CommonMark raw-text HTML elements continue through blank lines
         # until the matching closing tag, without interpreting Markdown.
-        if not html_literal_end and not html_raw:
-            raw_opening = re.match(
-                r"^ {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", line, re.IGNORECASE | re.ASCII
-            )
-            if raw_opening:
-                html_raw = raw_opening.group(1).lower()
-        if html_raw:
-            if re.search(rf"</{html_raw}>", line, re.IGNORECASE | re.ASCII):
-                html_raw = ""
+        raw_opening = re.match(
+            r"^ {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", line, re.IGNORECASE | re.ASCII
+        )
+        if raw_opening:
+            html_raw_closer = re.compile(rf"</{raw_opening.group(1).lower()}>", re.IGNORECASE | re.ASCII)
+            if html_raw_closer.search(line):
+                html_raw_closer = None
             continue
         # CommonMark HTML blocks of types 2–5 (comments, processing
         # instructions, declarations, CDATA) consume physical lines until
         # their own literal end marker, even across blank lines.
-        if not html_literal_end:
-            literal_opening = re.match(r"^ {0,3}(<!--|<\?|<![A-Za-z]|<!\[CDATA\[)", line)
-            if literal_opening:
-                html_literal_end = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>"}.get(
-                    literal_opening.group(1), ">"
-                )
-        if html_literal_end:
+        literal_opening = re.match(r"^ {0,3}(<!--|<\?|<![A-Za-z]|<!\[CDATA\[)", line)
+        if literal_opening:
+            html_literal_end = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>"}.get(
+                literal_opening.group(1), ">"
+            )
             if html_literal_end in line:
                 html_literal_end = ""
             continue
