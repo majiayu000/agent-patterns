@@ -404,8 +404,17 @@ def read_skill_description(skill_path: Path) -> str:
         return ""
     try:
         with skill_path.open(encoding="utf-8-sig") as source:
-            prefix = [source.readline()]
-            if re.fullmatch(r"---[ \t]*\n", prefix[0]):
+            prefix = []
+            # Read and normalize the opener in bounded chunks. The parser
+            # consumes no whitespace from it, even if the line is enormous.
+            if source.read(3) == "---":
+                while chunk := source.readline(65536):
+                    if chunk.strip(" \t\n"):
+                        break
+                    if chunk.endswith("\n"):
+                        prefix.append("---\n")
+                        break
+            if prefix:
                 for line in source:
                     prefix.append(line)
                     # The parser requires a preceding newline after the
