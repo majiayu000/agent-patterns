@@ -239,7 +239,15 @@ def show_pattern(pattern_id: str) -> int:
     if errors:
         raise PatternToolError("cannot show invalid pattern: " + "; ".join(errors))
     public = {key: value for key, value in pattern.items() if not key.startswith("_")}
-    print(json.dumps(public, indent=2, ensure_ascii=False))
+    # Write the formatted manifest incrementally rather than retaining a
+    # second full-size JSON string alongside the parsed catalog.
+    # Restricted encodings keep the former single-write behavior: an
+    # unencodable value should not leave a partial manifest on stdout.
+    if getattr(sys.stdout, "encoding", None) == "utf-8":
+        json.dump(public, sys.stdout, indent=2, ensure_ascii=False)
+        print()
+    else:
+        print(json.dumps(public, indent=2, ensure_ascii=False))
     print(f"source_skill: {pattern['_skill_path']}")
     return 0
 
