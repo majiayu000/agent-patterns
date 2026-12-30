@@ -6,6 +6,7 @@ import json
 import re
 import unicodedata
 import sys
+from itertools import chain
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
@@ -93,23 +94,27 @@ def manifest_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def validate_unicode_scalars(value: Any) -> None:
     """JSON escapes can decode to lone surrogates even in UTF-8 files."""
-    pending = [value]
+    # Iterator frames retain only the currently open containers. Pushing
+    # every child at once requires a second wide collection of references.
+    pending = [iter((value,))]
     while pending:
-        item = pending.pop()
-        if isinstance(item, str):
-            # ASCII text already consists of valid UTF-8 scalars; avoid a
-            # temporary encoding copy for large ordinary manifest fields.
-            if item.isascii():
-                continue
-            try:
-                item.encode("utf-8")
-            except UnicodeEncodeError as exc:
-                raise PatternToolError("manifest contains an unpaired Unicode surrogate") from exc
-        elif isinstance(item, dict):
-            pending.extend(item.keys())
-            pending.extend(item.values())
-        elif isinstance(item, list):
-            pending.extend(item)
+        for item in pending[-1]:
+            if isinstance(item, str):
+                # ASCII already consists of valid UTF-8 scalars.
+                if item.isascii():
+                    continue
+                try:
+                    item.encode("utf-8")
+                except UnicodeEncodeError as exc:
+                    raise PatternToolError("manifest contains an unpaired Unicode surrogate") from exc
+            elif isinstance(item, dict):
+                pending.append(chain(item.keys(), item.values()))
+                break
+            elif isinstance(item, list):
+                pending.append(iter(item))
+                break
+        else:
+            pending.pop()
 
 
 def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
