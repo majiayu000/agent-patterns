@@ -6,6 +6,7 @@ import json
 import re
 import unicodedata
 import sys
+from collections.abc import Iterator
 from itertools import chain
 from pathlib import Path
 from textwrap import dedent
@@ -334,10 +335,13 @@ _HTML_BLOCK_TAGS = re.compile(
 
 
 def skill_section_headings(text: str) -> set[str]:
-    """Collect level-two headings outside fenced templates, HTML comments and preformatted examples."""
+    return set(iter_skill_section_headings(text))
+
+
+def iter_skill_section_headings(text: str) -> Iterator[str]:
+    """Yield level-two headings outside fenced templates, HTML comments and preformatted examples."""
     frontmatter = _FRONTMATTER.match(text)
     start = frontmatter.end() if frontmatter else 0
-    headings: set[str] = set()
     fence = ""
     html_literal_end = ""
     html_raw_closer: re.Pattern[str] | None = None
@@ -407,8 +411,7 @@ def skill_section_headings(text: str) -> set[str]:
             continue
         heading = re.match(r"^ {0,3}##[ \t]+(.+)", line)
         if heading:
-            headings.add("## " + " ".join(heading.group(1).split()))
-    return headings
+            yield "## " + " ".join(heading.group(1).split())
 
 
 def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
@@ -428,9 +431,22 @@ def validate_source_skill(skill_path: Path, expected_name: str) -> list[str]:
         errors.append(f"SKILL.md name must be {expected_name}")
     if not frontmatter.get("description", "").strip():
         errors.append("SKILL.md description must not be empty")
-    headings = skill_section_headings(text)
+    # Validation needs only the missing sections, not an index of every
+    # example heading. Keep the original diagnostic order below.
+    missing = set(REQUIRED_SKILL_SECTIONS)
+    prefixes = [(section, section + " ") for section in REQUIRED_SKILL_SECTIONS]
+    for title in iter_skill_section_headings(text):
+        # Reject unrelated titles in one check. Lookalikes such as
+        # "## Workflows" still need the exact boundary check below.
+        if not title.startswith(REQUIRED_SKILL_SECTIONS):
+            continue
+        for section, prefix in prefixes:
+            if title == section or title.startswith(prefix):
+                missing.discard(section)
+        if not missing:
+            break
     for section in REQUIRED_SKILL_SECTIONS:
-        if not any(title == section or title.startswith(section + " ") for title in headings):
+        if section in missing:
             errors.append(f"SKILL.md missing required section: {section}")
     return errors
 
