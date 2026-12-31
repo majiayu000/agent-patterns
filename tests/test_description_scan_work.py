@@ -36,6 +36,10 @@ class DescriptionScanWork(unittest.TestCase):
             ('"alpha\\\n  \\\n  beta"', 'alphabeta'),
             ('"alpha\\\\\\\n  beta"', 'alpha\\beta'),
             ('"alpha\n  beta \\"gamma\\"" # not text', 'alpha beta "gamma"'),
+            ('"alpha\\ \n  beta"', 'alpha  beta'),
+            ('"alpha\\\t\n  beta"', 'alpha\t beta'),
+            ('"alpha\\\\  \n  beta"', 'alpha\\ beta'),
+            ('"alpha\\\\\\  \n  beta"', 'alpha\\  beta'),
         ]
         for source, expected in fixtures:
             with self.subTest(source=source):

@@ -535,6 +535,18 @@ def plain_yaml_timestamp(parts: list[str]) -> bool:
     return _PLAIN_YAML_TIMESTAMP.fullmatch(source) is not None
 
 
+def quoted_line_end(raw: str, fragment: str) -> tuple[str, bool]:
+    """Keep a quoted escape's space or tab distinct from an escaped line break."""
+    if (len(fragment) - len(fragment.rstrip("\\"))) % 2 == 0:
+        return fragment, False
+    # strip() removed trailing blanks. Only the first one is escaped;
+    # the physical break after it still folds to a separate space.
+    following = raw.lstrip()[len(fragment):len(fragment) + 1]
+    if following in (" ", "\t"):
+        return fragment + following, False
+    return fragment, True
+
+
 def parse_frontmatter(text: str) -> dict[str, str]:
     match = _FRONTMATTER.match(text)
     if not match:
@@ -584,6 +596,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     or re.fullmatch(r'"(?:[^"\\]|\\.)*(?:\\|"(?:[ \t]+#.*)?)?', fragment)
                 ):
                     value = fragment
+                    resolver_line = candidate
                     index = next_index + 1
                     break
                 plain = re.split(r"(?:^|[ \t]+)#", fragment, maxsplit=1)[0]
@@ -625,8 +638,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         # Double-quoted scalars fold physical breaks too, except an escaped
         # break joins directly to the next line. Decode YAML escapes below.
         if key == "description" and re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', value):
-            parts = [value]
-            escaped = (len(value) - len(value.rstrip("\\"))) % 2
+            first, escaped = quoted_line_end(resolver_line, value)
+            parts = [first]
             next_index = index
             while next_index < len(lines):
                 candidate = lines[next_index]
@@ -639,6 +652,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 # the new fragment, then join once if a closing quote occurs.
                 if escaped:
                     parts[-1] = parts[-1][:-1]
+                fragment, next_escaped = quoted_line_end(candidate, fragment)
                 parts.append(fragment if escaped else " " + fragment)
                 if re.fullmatch(r'(?:[^"\\]|\\.)*"(?:[ \t]+#.*)?', fragment):
                     value = "".join(parts)
@@ -646,7 +660,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     break
                 if not re.fullmatch(r'(?:[^"\\]|\\.)*\\?', fragment):
                     break
-                escaped = (len(fragment) - len(fragment.rstrip("\\"))) % 2
+                escaped = next_escaped
                 next_index += 1
         if re.fullmatch(block_header, value):
             parts = []
