@@ -116,7 +116,7 @@ def mine(home: Path, source: str, include_examples: bool, limit_projects: int) -
     if source in {"codex", "both"}:
         aggregate = mine_codex(home, include_examples)
         if source == "both":
-            merge_aggregate(aggregate, mine_claude(home, include_examples))
+            merge_aggregate(aggregate, mine_claude(home, include_examples), reuse_sets=True)
     elif source == "claude":
         aggregate = mine_claude(home, include_examples)
     else:
@@ -163,15 +163,19 @@ def empty_aggregate() -> dict[str, Any]:
     }
 
 
-def merge_aggregate(target: dict[str, Any], source: dict[str, Any]) -> None:
+def merge_aggregate(target: dict[str, Any], source: dict[str, Any], *, reuse_sets: bool = False) -> None:
+    """Reuse source-only identity sets only when the caller gives up ownership of source."""
     target["sources"].update(source["sources"])
     target["totals"].update(source["totals"])
     target["category_counts"].update(source["category_counts"])
     target["project_counts"].update(source["project_counts"])
-    for key, value in source["category_sessions"].items():
-        target["category_sessions"][key].update(value)
-    for key, value in source["category_projects"].items():
-        target["category_projects"][key].update(value)
+    for field in ("category_sessions", "category_projects"):
+        groups = target[field]
+        for key, identities in source[field].items():
+            if reuse_sets and key not in groups:
+                groups[key] = identities
+            else:
+                groups[key].update(identities)
     for key, values in source["examples"].items():
         target["examples"][key].extend(values)
 
