@@ -111,7 +111,12 @@ def probe(home: Path, cwd: str, session_id: str | None, limit: int, include_text
         return events[sid].latest or meta.get(sid, {}).get("timestamp", "")
 
     def order_key(sid: str) -> dt.datetime:
-        return chronological_key(updated_at(sid))
+        evidence = events[sid]
+        # SessionEvidence already parsed the timestamp that it retained.
+        # Only the metadata fallback needs a fresh ordering key.
+        if evidence.latest:
+            return evidence.latest_key
+        return chronological_key(meta.get(sid, {}).get("timestamp", ""))
 
     if limit >= 0:
         selected_ids = heapq.nlargest(limit, events, key=order_key)
