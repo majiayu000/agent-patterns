@@ -368,6 +368,18 @@ class SourceDescription(unittest.TestCase):
                 self.assertEqual(self.cli(description, "validate").returncode, 0)
                 self.assertEqual(self.cli(description, "search", "outside").stdout, "")
 
+    def test_escaped_horizontal_blank_does_not_join_search_words(self):
+        row = "agent-pattern.ci-failure-diagnosis.v1"
+        for prefix in ('"amber', '\n  "amber', '"Compare\n  amber'):
+            for padding in (" ", "   ", "\t"):
+                description = prefix + "\\" + padding + '\n  zircon"'
+                with self.subTest(description=description):
+                    result = self.cli(description, "search", "amberzircon")
+                    self.assertEqual((result.returncode, result.stdout), (0, ""))
+                    self.assertIn(row, self.cli(description, "search", "amber zircon").stdout)
+            # Only a backslash immediately before the physical break joins words.
+            self.assertIn(row, self.cli(prefix + '\\\n  zircon"', "search", "amberzircon").stdout)
+
     def test_multiline_double_quoted_blank_and_metadata(self):
         self.assertEqual(self.cli('"\n  " # blank', "validate").returncode, 1)
         for description in (
