@@ -165,7 +165,7 @@ class ManifestFields(unittest.TestCase):
 
     def test_catalog_display_fields_keep_one_tab_separated_record(self):
         for key, command in (("title", ("list",)), ("summary", ("search", "fixture"))):
-            for delimiter in ("\t", "\r", "\n"):
+            for delimiter in "\t\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029":
                 with self.subTest(field=key, delimiter=repr(delimiter)):
                     manifest = dict(self.valid, tags=["fixture"])
                     manifest[key] = f"first{delimiter}second"
@@ -173,6 +173,16 @@ class ManifestFields(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, "display delimiter was emitted into a catalog row")
                     self.assertEqual(result.stdout, "")
                     self.assertIn(f"{key} must not contain tabs or line breaks", result.stderr)
+
+    def test_catalog_preserves_inline_unicode_spaces(self):
+        display = "One\u00a0two\u2003three\u3000four"
+        manifest = dict(self.valid, tags=["fixture"], title=display, summary=display)
+        for command in (("list",), ("search", "fixture")):
+            with self.subTest(command=command):
+                result = self.cli(manifest, *command)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(result.stdout.splitlines()), 1)
+                self.assertEqual(result.stdout.split("\t")[-1], display + "\n")
 
     def test_manifest_decoder_limits_report_the_manifest_without_traceback(self):
         # These are JSON documents that exceed runtime decoder limits,

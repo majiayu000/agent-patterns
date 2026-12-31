@@ -288,7 +288,9 @@ def validate_manifest_fields(pattern: dict[str, Any], *, skill_dir: Path | None 
         value = pattern.get(field)
         if not isinstance(value, str) or not value or value.isspace():
             errors.append(f"{field} must be a non-empty string")
-        elif field in ("title", "summary") and any(c in value for c in "\t\r\n"):
+        # Keep TSV rows intact for splitlines() readers without allocating
+        # a list of lines or rejecting ordinary inline Unicode spaces.
+        elif field in ("title", "summary") and any(c in value for c in "\t\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
             errors.append(f"{field} must not contain tabs or line breaks")
     for field in ("tags", "capabilities"):
         value = pattern.get(field)
