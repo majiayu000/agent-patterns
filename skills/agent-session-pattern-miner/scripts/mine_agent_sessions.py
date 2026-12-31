@@ -11,7 +11,7 @@ from typing import Any
 
 from session_log_utils import (
     codex_identifier, common_git_dir, discover_git_root, iter_jsonl, load_codex_session_meta,
-    redact_and_truncate, sanitize_output,
+    record_file_errors, redact_and_truncate, sanitize_output,
 )
 
 
@@ -206,7 +206,8 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
     history_path = codex / "history.jsonl"
     index_path = codex / "session_index.jsonl"
     rollout_paths = sorted((codex / "sessions").glob("**/rollout-*.jsonl"))
-    session_meta = load_codex_session_meta(rollout_paths)
+    file_errors: dict[str, int] = {}
+    session_meta = load_codex_session_meta(rollout_paths, file_errors=file_errors)
     project_by_cwd: dict[str, str] = {}
 
     def project_for(session_id: str) -> str:
@@ -225,7 +226,7 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         "session_meta": len(session_meta),
         "available": codex.exists(),
     }
-    for row in iter_jsonl(history_path):
+    for row in iter_jsonl(history_path, file_errors=file_errors):
         text = row.get("text")
         if not isinstance(text, str) or not text.strip():
             continue
@@ -234,7 +235,7 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         add_text(agg, "codex", session_id, project, text, include_examples)
         agg["totals"]["codex_history_rows"] += 1
 
-    for row in iter_jsonl(index_path):
+    for row in iter_jsonl(index_path, file_errors=file_errors):
         title = row.get("thread_name")
         if not isinstance(title, str) or not title.strip():
             continue
@@ -242,6 +243,8 @@ def mine_codex(home: Path, include_examples: bool) -> dict[str, Any]:
         project = project_for(session_id)
         add_text(agg, "codex", session_id, project, title, include_examples)
         agg["totals"]["codex_thread_titles"] += 1
+    if file_errors:
+        agg["sources"]["codex"]["file_errors"] = file_errors
     return agg
 
 
@@ -259,13 +262,14 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
         "tasks_available": tasks_root.is_dir(),
         "available": claude.exists(),
     }
+    file_errors: dict[str, int] = {}
     for path in project_files:
         relative = path.relative_to(projects_root)
         # Nested subagent logs belong to the enclosing project, not the
         # immediate "subagents" directory. Their filenames can repeat.
         project = relative.parts[0] if len(relative.parts) > 1 else projects_root.name
         session_id = relative.as_posix()
-        for row in iter_jsonl(path):
+        for row in iter_jsonl(path, file_errors=file_errors):
             if not is_user_record(row):
                 continue
             # One user record can split its message across multiple text blocks.
@@ -277,7 +281,8 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
     for path in task_files:
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig", errors="replace"))
-        except (OSError, ValueError, RecursionError):
+        except (OSError, ValueError, RecursionError) as exc:
+            record_file_errors(file_errors, {type(exc).__name__})
             agg["totals"]["claude_task_parse_errors"] += 1
             continue
         relative = path.relative_to(tasks_root)
@@ -290,6 +295,8 @@ def mine_claude(home: Path, include_examples: bool) -> dict[str, Any]:
         for text in extract_task_texts(data):
             add_text(agg, "claude-task", evidence_id, "claude-tasks", text, include_examples)
             agg["totals"]["claude_task_texts"] += 1
+    if file_errors:
+        agg["sources"]["claude"]["file_errors"] = file_errors
     return agg
 
 
@@ -435,6 +442,10 @@ def print_mining_text(result: dict[str, Any]) -> None:
     for name, source in result["sources"].items():
         for field, label in source_labels[name]:
             print(f"- {label}: {'present' if source[field] else 'unavailable'}")
+        if errors := source.get("file_errors"):
+            counts = ", ".join(f"{kind}={errors[kind]}" for kind in sorted(errors) if kind != "files")
+            unit = "file" if errors["files"] == 1 else "files"
+            print(f"- {name}: partial scan ({errors['files']} {unit}; {counts})")
     print("")
     print("Top categories")
     for category in result["categories"][:15]:
