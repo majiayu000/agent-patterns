@@ -200,6 +200,42 @@ class MinerTurnCountTest(unittest.TestCase):
             self.assertIn("review PR tests", categories["pr_gate_merge"]["examples"][0])
             self.assertNotIn("remote_deploy", categories)
 
+    def test_claude_generated_user_rows_do_not_add_project_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            projects = home / ".claude/projects"
+
+            def write(project, rows):
+                log = projects / project / "session.jsonl"
+                log.parent.mkdir(parents=True)
+                log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+            def user(content, **flags):
+                return {"type": "user", "message": {"role": "user", "content": content}, **flags}
+
+            write("project-b", [
+                user("review this PR"),
+                user("review another PR", isMeta=False, isCompactSummary=False),
+                user("review legacy PR", isMeta="false"),
+            ])
+            write("project-a", [
+                user("review injected PR", isMeta=True),
+                user([{"type": "text", "text": "review summarized PR"}], isCompactSummary=True),
+            ])
+            result = subprocess.run(
+                [sys.executable, str(MINER), "--home", str(home), "--source", "claude",
+                 "--include-examples", "--format", "json"], capture_output=True, text=True, check=True,
+            )
+            data = json.loads(result.stdout)
+            self.assertEqual(data["sources"]["claude"]["project_jsonl_files"], 2)
+            self.assertEqual(data["totals"]["claude_user_messages"], 3)
+            self.assertEqual(data["top_projects"], [{"project": "project-b", "messages": 3}])
+            category = next(c for c in data["categories"] if c["id"] == "pr_gate_merge")
+            self.assertEqual(category["examples"], ["review this PR", "review another PR", "review legacy PR"])
+            candidate = next(c for c in data["candidates"] if c["skill"] == "github-closeout-audit")
+            self.assertEqual((candidate["score"], candidate["sessions"], candidate["scope"]),
+                             (3, 1, "project-specific"))
+
     def test_claude_text_blocks_count_as_one_user_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

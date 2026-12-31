@@ -394,6 +394,10 @@ def rank_candidates(
 
 
 def is_user_record(row: dict[str, Any]) -> bool:
+    # Claude can store injected context and compaction summaries under
+    # the user role. Neither represents a new request from the user.
+    if row.get("isMeta") is True or row.get("isCompactSummary") is True:
+        return False
     role = row.get("role")
     message = row.get("message") if isinstance(row.get("message"), dict) else {}
     payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
