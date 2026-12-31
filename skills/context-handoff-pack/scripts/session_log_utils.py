@@ -112,9 +112,14 @@ def load_codex_session_meta(paths: Iterable[Path], max_header_lines: int = 80) -
                     session_id = codex_identifier(payload.get("id"))
                     if not session_id:
                         continue
+                    # Undated history sorts by rollout time. Use the same units
+                    # as history for numeric instants, including Unix zero.
+                    stamp = row.get("timestamp")
+                    if type(stamp) in (int, float):
+                        stamp = utc_iso_from_timestamp(stamp)
                     meta[session_id] = {
                         "cwd": str(payload.get("cwd") or ""),
-                        "timestamp": str(row.get("timestamp") or ""),
+                        "timestamp": str(stamp or ""),
                         "path": str(path),
                     }
                     break
