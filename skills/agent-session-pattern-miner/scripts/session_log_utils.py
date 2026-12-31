@@ -69,9 +69,18 @@ SECRET_PATTERNS = [
 ]
 
 
-def iter_jsonl(path: Path) -> Iterable[dict[str, Any]]:
+def record_file_errors(file_errors: dict[str, int] | None, kinds: set[str]) -> None:
+    """Count each affected file once overall and once per observed exception class."""
+    if file_errors is not None and kinds:
+        file_errors["files"] = file_errors.get("files", 0) + 1
+        for kind in kinds:
+            file_errors[kind] = file_errors.get(kind, 0) + 1
+
+
+def iter_jsonl(path: Path, *, file_errors: dict[str, int] | None = None) -> Iterable[dict[str, Any]]:
     if not path.exists():
         return
+    kinds: set[str] = set()
     try:
         with path.open("r", encoding="utf-8-sig", errors="replace") as handle:
             for line in handle:
@@ -80,12 +89,14 @@ def iter_jsonl(path: Path) -> Iterable[dict[str, Any]]:
                     continue
                 try:
                     row = json.loads(line)
-                except (ValueError, RecursionError):
+                except (ValueError, RecursionError) as exc:
+                    kinds.add(type(exc).__name__)
                     continue
                 if isinstance(row, dict):
                     yield row
-    except OSError:
-        return
+    except OSError as exc:
+        kinds.add(type(exc).__name__)
+    record_file_errors(file_errors, kinds)
 
 
 def codex_identifier(value: Any) -> str:
@@ -93,15 +104,20 @@ def codex_identifier(value: Any) -> str:
     return value if isinstance(value, str) and value.strip() else ""
 
 
-def load_codex_session_meta(paths: Iterable[Path], max_header_lines: int = 80) -> dict[str, dict[str, str]]:
+def load_codex_session_meta(
+    paths: Iterable[Path], max_header_lines: int = 80, *, file_errors: dict[str, int] | None = None
+) -> dict[str, dict[str, str]]:
     meta: dict[str, dict[str, str]] = {}
     for path in paths:
+        kinds: set[str] = set()
         try:
             with path.open("r", encoding="utf-8-sig", errors="replace") as handle:
                 for _, line in zip(range(max_header_lines), handle):
                     try:
                         row = json.loads(line)
-                    except (ValueError, RecursionError):
+                    except (ValueError, RecursionError) as exc:
+                        if line.strip():
+                            kinds.add(type(exc).__name__)
                         continue
                     if not isinstance(row, dict) or row.get("type") != "session_meta":
                         continue
@@ -117,8 +133,9 @@ def load_codex_session_meta(paths: Iterable[Path], max_header_lines: int = 80) -
                         "path": str(path),
                     }
                     break
-        except OSError:
-            continue
+        except OSError as exc:
+            kinds.add(type(exc).__name__)
+        record_file_errors(file_errors, kinds)
     return meta
 
 
