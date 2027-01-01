@@ -569,7 +569,9 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         if ":" not in line or line.startswith((" ", "\t", "#")):
             continue
         raw_key, raw_value = line.split(":", 1)
-        key = raw_key.strip()
+        # Non-YAML spaces are literal key characters. A lookalike key
+        # must neither supply missing metadata nor shadow the real field.
+        key = raw_key.strip(_YAML_SEPARATORS)
         # YAML permits quoting these top-level field names as well as values.
         if key in {'"name"', "'name'", '"description"', "'description'"}:
             key = key[1:-1]
