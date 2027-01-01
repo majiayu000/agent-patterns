@@ -516,12 +516,15 @@ _PLAIN_YAML_TIMESTAMP = re.compile(
 )
 
 
+# Other Unicode whitespace (e.g. NBSP or ideographic space) belongs
+# to the scalar. Removing it can turn a literal hash into a comment
+# or a leading bracket into a flow collection.
+_YAML_SEPARATORS = " \t\r\n\x85\u2028\u2029"
+
+
 def yaml_resolver_fragment(line: str) -> str:
-    # YAML 1.1 permits these separators. Other Unicode whitespace, such as
-    # NBSP, is literal scalar content even when str.strip() removes it.
-    separators = " \t\r\n\x85\u2028\u2029"
-    fragment = line.strip(separators)
-    return re.split(r"(?:^|[ \t\r\n\x85\u2028\u2029]+)#", fragment, maxsplit=1)[0].rstrip(separators)
+    fragment = line.strip(_YAML_SEPARATORS)
+    return re.split(r"(?:^|[ \t\r\n\x85\u2028\u2029]+)#", fragment, maxsplit=1)[0].rstrip(_YAML_SEPARATORS)
 
 
 def plain_yaml_timestamp(parts: list[str]) -> bool:
@@ -566,13 +569,14 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         if ":" not in line or line.startswith((" ", "\t", "#")):
             continue
         raw_key, raw_value = line.split(":", 1)
-        key, value = raw_key.strip(), raw_value.strip()
+        key = raw_key.strip()
         # YAML permits quoting these top-level field names as well as values.
         if key in {'"name"', "'name'", '"description"', "'description'"}:
             key = key[1:-1]
         # Retain the resolver's unnormalized scalar separately from the
         # lightweight search text, including Unicode padding and skipped
         # whitespace-only continuations.
+        value = raw_value.strip(_YAML_SEPARATORS if key == "description" else None)
         resolver_source = yaml_resolver_fragment(raw_value) if key == "description" else ""
         resolver_extra = bool(resolver_source) and (not value or value.startswith("#"))
         # Preserve physical separators when deciding whether continuations
@@ -586,7 +590,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             next_index = index
             while next_index < len(lines):
                 candidate = lines[next_index]
-                fragment = candidate.strip()
+                fragment = candidate.strip(_YAML_SEPARATORS)
                 if not fragment or fragment.startswith("#"):
                     if candidate.startswith(" ") and yaml_resolver_fragment(candidate):
                         resolver_extra = True
@@ -731,7 +735,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                         continue
                     if not line.startswith(" "):
                         break
-                    continuation = line.strip()
+                    continuation = line.strip(_YAML_SEPARATORS)
                     fragment = re.split(r"(?:^|[ \t]+)#", continuation, maxsplit=1)[0]
                     if not fragment or re.search(r":(?:[ \t]|$)", fragment):
                         if not fragment and yaml_resolver_fragment(line):
