@@ -326,7 +326,7 @@ _FRONTMATTER = re.compile(r"^---[ \t]*\n(.*?)\n---[ \t]*\n", re.DOTALL)
 # CommonMark 0.31.2 HTML block type 6. Unlike raw-text and literal
 # blocks, these tags end at the first blank line, not a closing tag.
 _HTML_BLOCK_TAGS = re.compile(
-    r"^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|"
+    r" {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|"
     r"center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|"
     r"figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|"
     r"legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|"
@@ -355,6 +355,10 @@ def iter_skill_section_headings(text: str) -> Iterator[str]:
     fence_closer = re.compile(r" {0,3}(`+|~+)[ \t]*")
     html_blank_line = re.compile(r"[ \t]*")
     structural_prefix = re.compile(r" {0,3}(?:[<`~]|##[ \t])")
+    raw_opener = re.compile(r" {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", re.IGNORECASE | re.ASCII)
+    literal_opener = re.compile(r" {0,3}(<!--|<\?|<![A-Za-z]|<!\[CDATA\[)")
+    fence_opener = re.compile(r" {0,3}(`{3,}(?!`)(?=[^`]*$)|~{3,})")
+    heading_opener = re.compile(r" {0,3}##[ \t]+(.+)")
     for match in physical_lines.finditer(text, start):
         if fence:
             # A code line is otherwise ignored. Test the closing delimiter
@@ -382,36 +386,36 @@ def iter_skill_section_headings(text: str) -> Iterator[str]:
         # needs neither a copied line nor the structural regex checks.
         if not structural_prefix.match(text, match.start(1), match.end(1)):
             continue
-        line = match.group(1)
+        # A whole HTML example can fit on the opening line. Match in
+        # place: match() anchors at the span start and $ sees its end.
+        left, right = match.span(1)
         # CommonMark raw-text HTML elements continue through blank lines
         # until the matching closing tag, without interpreting Markdown.
-        raw_opening = re.match(
-            r"^ {0,3}<(pre|textarea|style|script)(?:[ \t>]|$)", line, re.IGNORECASE | re.ASCII
-        )
+        raw_opening = raw_opener.match(text, left, right)
         if raw_opening:
             html_raw_closer = re.compile(rf"</{raw_opening.group(1).lower()}>", re.IGNORECASE | re.ASCII)
-            if html_raw_closer.search(line):
+            if html_raw_closer.search(text, left, right):
                 html_raw_closer = None
             continue
         # CommonMark HTML blocks of types 2–5 (comments, processing
         # instructions, declarations, CDATA) consume physical lines until
         # their own literal end marker, even across blank lines.
-        literal_opening = re.match(r"^ {0,3}(<!--|<\?|<![A-Za-z]|<!\[CDATA\[)", line)
+        literal_opening = literal_opener.match(text, left, right)
         if literal_opening:
             html_literal_end = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>"}.get(
                 literal_opening.group(1), ">"
             )
-            if html_literal_end in line:
+            if text.find(html_literal_end, left, right) != -1:
                 html_literal_end = ""
             continue
-        if _HTML_BLOCK_TAGS.match(line):
+        if _HTML_BLOCK_TAGS.match(text, left, right):
             html_blank_delimited = True
             continue
-        opening = re.match(r"^ {0,3}(`{3,}(?!`)(?=[^`]*$)|~{3,})", line)
+        opening = fence_opener.match(text, left, right)
         if opening:
             fence = opening.group(1)
             continue
-        heading = re.match(r"^ {0,3}##[ \t]+(.+)", line)
+        heading = heading_opener.match(text, left, right)
         if heading:
             yield "## " + " ".join(heading.group(1).split())
 
