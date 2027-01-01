@@ -52,3 +52,27 @@ class SourceKeySpaces(unittest.TestCase):
             found = self.run_tool(fields, "search", "amber")
             self.assertEqual(found.returncode, 0, found.stderr)
             self.assertIn("agent-pattern.ci-failure-diagnosis.v1", found.stdout)
+
+    def test_plain_name_must_match_beyond_the_first_token(self):
+        name = "ci-failure-diagnosis"
+        for value in (name + "\n  nightly", name + "\n\n  nightly # note",
+                      name + "\u00a0", "\u3000" + name, name + "\n  \u2003"):
+            fields = f"name: {value}\ndescription: amber"
+            for command in (("validate",), ("show", name + ".v1")):
+                with self.subTest(value=value, command=command):
+                    result = self.run_tool(fields, *command)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("SKILL.md name must be " + name, result.stderr)
+                    self.assertEqual(result.stdout, "")
+
+    def test_comments_and_separation_spaces_are_not_name_content(self):
+        name = "ci-failure-diagnosis"
+        for value in ("  " + name + "   ", name + " # note", name + "\n  # note",
+                      name + "\n   ", "'" + name + "'", '"' + name + '"'):
+            with self.subTest(value=value):
+                fields = f"name: {value}\ndescription: amber"
+                result = self.run_tool(fields, "validate")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                found = self.run_tool(fields, "search", "amber")
+                self.assertEqual(found.returncode, 0, found.stderr)
+                self.assertIn("agent-pattern.ci-failure-diagnosis.v1", found.stdout)

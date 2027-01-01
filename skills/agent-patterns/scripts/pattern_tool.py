@@ -578,7 +578,9 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         # Retain the resolver's unnormalized scalar separately from the
         # lightweight search text, including Unicode padding and skipped
         # whitespace-only continuations.
-        value = raw_value.strip(_YAML_SEPARATORS if key == "description" else None)
+        # Plain names must match the folder exactly, including literal
+        # Unicode spaces that are not YAML separation characters.
+        value = raw_value.strip(_YAML_SEPARATORS if key in ("name", "description") else None)
         resolver_source = yaml_resolver_fragment(raw_value) if key == "description" else ""
         resolver_extra = bool(resolver_source) and (not value or value.startswith("#"))
         # Preserve physical separators when deciding whether continuations
@@ -721,16 +723,16 @@ def parse_frontmatter(text: str) -> dict[str, str]:
             # Only date-prefixed plain scalars can be implicit timestamps.
             # Preserve their raw continuations independently of search text.
             timestamp_parts = [resolver_line] if re.match(r"[0-9]{4}-", resolver_source) else None
-            # A nonempty plain description may continue on indented lines.
+            # Plain names and descriptions can continue on indented lines.
             # Restrict this to scalar text, not flow collections, tags, anchors
             # or other YAML forms that this lightweight index cannot decode.
-            if key == "description" and plain and plain == value and not plain.startswith(
+            if key in ("name", "description") and plain and plain == value and not plain.startswith(
                 ("[", "{", "&", "*", "!", "|", ">", "- ", "? ", ": ")
             ):
                 parts = [plain]
                 while index < len(lines):
                     line = lines[index]
-                    if not line.strip():
+                    if not line.strip(_YAML_SEPARATORS if key == "name" else None):
                         if line.startswith(" ") and yaml_resolver_fragment(line):
                             resolver_extra = True
                         if timestamp_parts is not None:
