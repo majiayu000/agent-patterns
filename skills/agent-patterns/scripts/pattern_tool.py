@@ -605,14 +605,14 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     resolver_line = candidate
                     index = next_index + 1
                     break
-                plain = re.split(r"(?:^|[ \t]+)#", fragment, maxsplit=1)[0]
+                plain = yaml_resolver_fragment(fragment)
                 if (candidate.startswith(" ") and plain
                         and not plain.startswith(("[", "{", "&", "*", "!", "|", ">", "'", '"',
                                                   "- ", "? ", ": "))
                         and plain not in {"-", "?", ":"}
                         and not re.search(r":(?:[ \t]|$)", plain)):
                     value = fragment
-                    resolver_source = yaml_resolver_fragment(candidate)
+                    resolver_source = plain
                     resolver_line = candidate
                     index = next_index + 1
                 break
@@ -712,8 +712,10 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         elif value.startswith(('"', "'")):
             fields[key] = value.strip('"')
         else:
-            # A plain scalar starts a comment only at a separated hash.
-            plain = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0]
+            # Match the resolver even for NEL, LS and PS breaks, which the
+            # source reader leaves inside a single physical line.
+            plain = (resolver_source if key == "description"
+                     else re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0])
             # Only date-prefixed plain scalars can be implicit timestamps.
             # Preserve their raw continuations independently of search text.
             timestamp_parts = [resolver_line] if re.match(r"[0-9]{4}-", resolver_source) else None
@@ -736,10 +738,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     if not line.startswith(" "):
                         break
                     continuation = line.strip(_YAML_SEPARATORS)
-                    fragment = re.split(r"(?:^|[ \t]+)#", continuation, maxsplit=1)[0]
+                    fragment = yaml_resolver_fragment(continuation)
                     if not fragment or re.search(r":(?:[ \t]|$)", fragment):
-                        if not fragment and yaml_resolver_fragment(line):
-                            resolver_extra = True
                         break
                     parts.append(fragment)
                     if timestamp_parts is not None:
