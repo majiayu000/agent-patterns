@@ -663,14 +663,16 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 next_index += 1
         # Double-quoted scalars fold physical breaks too, except an escaped
         # break joins directly to the next line. Decode YAML escapes below.
-        if key == "description" and re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', value):
+        if key in ("name", "description") and re.fullmatch(r'"(?:[^"\\]|\\.)*\\?', value):
             first, escaped = quoted_line_end(resolver_line, value)
+            name_fragment = r'(?:[^"\\]|\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*\\'
+            escaped = escaped and (key != "name" or (resolver_line.endswith("\\") and re.fullmatch('"' + name_fragment, first)))
             parts = [first]
             next_index = index
             while next_index < len(lines):
                 candidate = lines[next_index]
-                fragment = candidate.strip()
-                if fragment and not candidate.startswith(" "):
+                fragment = candidate.strip(" \t") if key == "name" else candidate.strip()
+                if (fragment and not candidate.startswith(" ")) or (key == "name" and (not escaped or not fragment)):
                     break
                 # The preceding prefix is already a valid open scalar.
                 # Removing an escaped line break leaves an even slash run;
@@ -686,7 +688,7 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                     break
                 if not re.fullmatch(r'(?:[^"\\]|\\.)*\\?', fragment):
                     break
-                escaped = next_escaped
+                escaped = next_escaped and (key != "name" or (candidate.endswith("\\") and re.fullmatch(name_fragment, fragment)))
                 next_index += 1
         if re.fullmatch(block_header, value):
             parts = []
@@ -730,7 +732,8 @@ def parse_frontmatter(text: str) -> dict[str, str]:
                 quoted.group(1),
             )
         elif value.startswith(('"', "'")):
-            fields[key] = value.strip('"')
+            # Incomplete quoted names cannot certify an exact folder match.
+            fields[key] = "" if key == "name" else value.strip('"')
         else:
             # Match the resolver even for NEL, LS and PS breaks, which the
             # source reader leaves inside a single physical line.
