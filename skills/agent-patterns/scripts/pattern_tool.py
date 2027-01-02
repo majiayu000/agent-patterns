@@ -122,10 +122,22 @@ def load_patterns(*, allow_invalid: bool = False) -> list[dict[str, Any]]:
     # Preserve literal glob matching (including filesystem-dependent case
     # matching), then recover dangling links omitted by Python 3.10/3.11.
     manifests = set(SKILLS_ROOT.glob(f"*/references/{MANIFEST_NAME}"))
-    manifests.update(
-        path for path in SKILLS_ROOT.glob("*/references/*")
-        if path.name == MANIFEST_NAME and path.is_symlink() and not path.exists()
-    )
+    for references in SKILLS_ROOT.glob("*/references"):
+        candidate = references / MANIFEST_NAME
+        if candidate in manifests:
+            continue
+        # Ordinary references can contain many unrelated resources. Only
+        # enumerate siblings if a dangling literal link might need recovery.
+        try:
+            if not candidate.is_symlink() or candidate.exists():
+                continue
+        except OSError:
+            pass  # Fall back to the previous wildcard lookup on stat errors.
+        # Match the actual entry name, not a case-insensitive literal lookup.
+        manifests.update(
+            path for path in references.glob("*")
+            if path.name == MANIFEST_NAME and path.is_symlink() and not path.exists()
+        )
     patterns: list[dict[str, Any]] = []
     for path in sorted(manifests):
         if not path.is_file():
